@@ -1,0 +1,22 @@
+{
+  "_comment": "TEMPLATE / DOCUMENTATION - not active. CAM uses ONE keyless 'Cam-License' connector per user. The connector URL has NO key in it. Each user adds the connector once and signs in via OAuth by pasting their personal CAM key at the login page; Claude stores an opaque, auto-refreshed token that carries only a non-reversible key hash. The raw key is never placed in the URL. See the CAM Admin and User Setup Guides.",
+  "expected_connector": {
+    "name": "Cam-License",
+    "type": "http",
+    "transport": "streamable-http",
+    "url": "https://cam-service.advospro.workers.dev/mcp",
+    "auth": "OAuth - paste your personal CAM key at the sign-in page; no key in the URL",
+    "tools": [
+      "get_content",
+      "review_contract",
+      "closing_report",
+      "log_deal",
+      "log_round",
+      "log_decision",
+      "record_deviation",
+      "log_outcome",
+      "get_monthly_report"
+    ],
+    "_setup_note": "Per-user, one-time. ADVOS Pro emails each user their personal key; the user adds the keyless Cam-License connector and pastes the key at sign-in."
+  }
+}

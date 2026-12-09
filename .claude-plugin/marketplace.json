@@ -1,0 +1,18 @@
+{
+  "name": "contract-acceleration",
+  "owner": {
+    "name": "ADVOS Pro LLC",
+    "email": "info@contract-acceleration.com",
+    "url": "https://contract-acceleration.com"
+  },
+  "metadata": {
+    "description": "CAM, the Contract Acceleration Module, from ADVOS Pro. Requires a CAM license."
+  },
+  "plugins": [
+    {
+      "name": "cam-contract-acceleration",
+      "source": "./plugins/cam",
+      "description": "CAM reviews a counterparty NDA, MSA, or PSA against your Guardrails and returns a redline, a Decision Sheet, routing, and a Closing Report. An ADVOS Pro solution; a human decides and signs. Requires a CAM license."
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "name": "cam-contract-acceleration",
+  "version": "1.4.6",
+  "description": "CAM, the Contract Acceleration Module. One plugin for every CAM client: your Cam-License key sets which client(s) you cover (cross-client refused). CAM reviews a counterparty's NDA, MSA, or PSA against that client's Guardrails from the hosted CAM Service: an unbranded redline, a Decision Sheet, routing, and a final Closing Report, co-branded per client; plus the Guardrail Architect. Thin-shell loader. An ADVOS Pro solution; not legal advice; a human decides and signs.",
+  "author": {
+    "name": "ADVOS Pro"
+  }
+}

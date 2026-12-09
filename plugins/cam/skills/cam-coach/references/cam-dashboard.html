@@ -1,0 +1,1456 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CAM Dashboard</title>
+<style>
+  :root{ color-scheme: light; --bg:#f7f8f6; --card:#fff; --ink:#37343a; --muted:#5c5e60; --line:#e6e8e4;
+         --accent:#4DA14F; --accent-dk:#3d8a41; --indigo:#272461; --mint:#BDE0C2; --ok:#2f7d4f; --warn:#b5843f; --red:#a23b3b; --blue:#3a5a8f;
+         --del:#c0392b; --ins:#1f6f3f; --cmt:#c9a227; }
+  *{ box-sizing:border-box }
+  /* Solid light background (not transparent): the dashboard is a light-on-light branded app. Transparent let a
+     dark viewer/hosted-page background bleed through and made the ink read poorly in dark mode. color-scheme is
+     pinned light above, so this stays consistent in the Cowork panel and the published page alike. */
+  body{ margin:0; font-family:"Source Sans 3",Calibri,system-ui,-apple-system,Segoe UI,Roboto,sans-serif; color:var(--ink); background:var(--bg); line-height:1.5; font-size:15px; }
+  .wrap{ padding:14px 16px 48px; max-width:1050px; }
+  .brandbar{ display:flex; align-items:center; gap:11px; padding:2px 0 10px; border-bottom:1px solid var(--line); margin-bottom:13px; }
+  .brandbar .wm{ font-family:"Source Serif 4",Georgia,serif; font-weight:700; font-size:22px; color:var(--indigo); letter-spacing:.5px; line-height:1; }
+  .brandbar .tag{ font-size:11px; color:var(--muted); letter-spacing:.3px; margin-top:3px; }
+  /* Co-branding: the active client's logo + contracting entity, served per client by get_brand (branding service). */
+  .brandbar .sep{ width:1px; height:26px; background:var(--line); margin:0 4px; }
+  .brandbar #cobrand:not(:empty){ margin-left:auto; display:flex; flex-direction:column; align-items:flex-end; gap:3px; text-align:right; }
+  .brandbar .clogo{ height:30px; width:auto; max-width:170px; border-radius:3px; object-fit:contain; }
+  .brandbar .cname{ font-weight:600; color:var(--ink); font-size:13px; line-height:1.15; }
+  h1{ font-family:"Source Serif 4",Georgia,serif; font-size:18px; margin:0 0 2px; color:var(--indigo); font-weight:700; }
+  .sub{ color:var(--muted); font-size:12.5px; margin:0 0 12px }
+  .bar{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:12px }
+  .pill{ font-size:11.5px; padding:2px 8px; border-radius:999px; border:1px solid var(--line); background:#fff; color:var(--muted) }
+  .pill.live{ color:var(--ok); border-color:#bfe0cb; background:#f1faf4 }
+  .pill.err{ color:var(--red); border-color:#e6c6c6; background:#fbf1f1 }
+  .chan{ font-size:11.5px; padding:2px 9px; border-radius:999px; border:1px solid #d3d6ee; background:#eef0fb; color:var(--indigo) }
+  input,select,textarea{ font:inherit; color:var(--ink); background:#fff; border:1px solid var(--line); border-radius:7px; padding:5px 8px }
+  textarea{ width:100%; min-height:52px; resize:vertical }
+  button{ font:inherit; cursor:pointer; border:1px solid var(--line); background:#fff; border-radius:7px; padding:6px 11px; color:var(--ink) }
+  button:hover{ border-color:#cfc9bf }
+  button.primary{ background:var(--accent); color:#fff; border-color:var(--accent) }
+  button.primary:hover{ background:var(--accent-dk) }
+  button.warn{ background:#fff; color:var(--red); border-color:#e6c6c6 }
+  button:disabled{ opacity:.5; cursor:default }
+  .chip{ border:1.5px solid var(--line); background:#fff; border-radius:999px; padding:4px 11px; font-size:12.5px; font-weight:600; color:var(--ink) }
+  .chip.on{ border-color:var(--indigo); background:#eef0fb; color:var(--indigo) }
+  .ctl-label{ font-size:11px; color:var(--muted); font-weight:700; text-transform:uppercase; letter-spacing:.3px }
+  .controls{ display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin:0 0 12px }
+  .card{ background:var(--card); border:1px solid var(--line); border-radius:11px; padding:14px; margin-bottom:12px }
+  table{ width:100%; border-collapse:collapse }
+  th,td{ text-align:left; padding:8px 9px; border-bottom:1px solid var(--line); vertical-align:top }
+  th{ font-size:11px; text-transform:uppercase; letter-spacing:.4px; color:var(--muted); font-weight:600 }
+  tr.row{ cursor:pointer } tr.row:hover td{ background:#f2f9f4 }
+  .badge{ font-size:11px; padding:1px 7px; border-radius:999px; display:inline-block; white-space:nowrap }
+  .b-inrev{ background:#eef0fb; color:#3a3f7a } .b-await{ background:#fbf3e6; color:#8a5c1e } .b-redline{ background:#eaf0f8; color:#33507e }
+  .b-counsel{ background:#f3ecf8; color:#6b3f8f } .b-ready{ background:#eaf6ee; color:#2f7d4f }
+  .b-cp{ background:#fdeef0; color:#9a3550 } .b-closed{ background:#eef0ee; color:#5b6b5f }
+  .b-dead{ background:#f0eeed; color:#8a827a }
+  .tagd{ font-size:10.5px; padding:1px 7px; border-radius:999px; border:1px solid transparent; white-space:nowrap }
+  .tagd.due{ background:#fbf3e6; color:#8a5c1e; border-color:#eeddc0 } .tagd.over{ background:#fdeef0; color:#a23b3b; border-color:#eecdd0 }
+  .band{ font-size:10.5px; padding:1px 6px; border-radius:4px; border:1px solid transparent }
+  .band-standard{ background:#eef6f0; color:#2f7d4f; border-color:#cfe6d6 }
+  .band-fallback{ background:#fbf3e6; color:#8a5c1e; border-color:#eeddc0 }
+  .band-redline{ background:#fdeef0; color:#a23b3b; border-color:#eecdd0 }
+  .band-na{ background:#eef0f4; color:#42455e; border-color:#d4d7e2 }
+  /* #165 consistent per-line suggested-edit block */
+  .suggestion{ margin-top:6px; border-left:2px solid var(--line); padding-left:10px }
+  .suggestion .sg-row{ display:flex; gap:8px; margin:3px 0; font-size:12.5px; line-height:1.5 }
+  .suggestion .sg-k{ flex:0 0 150px; color:var(--muted); font-weight:600 }
+  .suggestion .sg-v{ flex:1; color:var(--ink) }
+  details.sg-edit{ margin-top:5px }
+  details.sg-edit>summary{ cursor:pointer; font-size:12.5px; font-weight:600; color:var(--indigo); list-style:none }
+  details.sg-edit>summary::-webkit-details-marker{ display:none }
+  details.sg-edit>summary::before{ content:"▸"; color:var(--accent); font-size:11px; margin-right:6px; transition:transform .15s; display:inline-block }
+  details.sg-edit[open]>summary::before{ transform:rotate(90deg) }
+  .sg-editbody{ margin-top:5px; padding:8px 10px; background:#fbfbfe; border:1px solid var(--line); border-radius:8px; font-size:12.5px; line-height:1.55; white-space:pre-wrap }
+  .muted{ color:var(--muted) } .small{ font-size:13px } .mono{ font-variant-numeric:tabular-nums }
+  .nextstep{ font-size:14.5px; color:var(--indigo); background:#eef0fb; border:1px solid #d3d6ee; border-left:4px solid var(--accent); border-radius:9px; padding:11px 14px; margin:0 0 12px; font-weight:600; line-height:1.5 }
+  .nextstep .ns-label{ display:inline-block; font-size:10.5px; text-transform:uppercase; letter-spacing:.5px; color:var(--accent-dk); font-weight:700; margin-right:8px; vertical-align:1px }
+  /* 1.22.0 directive-first layout */
+  .directive{ border-left:4px solid var(--accent); }
+  .dir-top{ display:flex; justify-content:space-between; gap:12px; align-items:flex-start; margin-top:6px }
+  .dir-title{ font-family:"Source Serif 4",Georgia,serif; font-size:17px; font-weight:700; color:var(--indigo); line-height:1.3 }
+  .dir-what{ font-size:15px; color:var(--ink); line-height:1.5; margin-top:9px }
+  .handoff{ margin-top:12px; border:1px solid #d3d6ee; border-left:4px solid var(--indigo); background:#f3f4fc; border-radius:9px; padding:10px 13px }
+  .handoff-h{ font-size:11px; text-transform:uppercase; letter-spacing:.4px; color:var(--indigo); font-weight:700; display:flex; align-items:center; gap:7px }
+  .handoff-dot{ width:8px; height:8px; border-radius:50%; background:var(--indigo); display:inline-block }
+  .handoff-body{ font-size:14.5px; color:var(--ink); line-height:1.55; margin-top:6px; white-space:pre-wrap }
+  details.refbox{ padding:0 }
+  details.refbox>summary{ cursor:pointer; list-style:none; padding:12px 14px; font-size:12.5px; font-weight:600; color:var(--muted); display:flex; align-items:center; gap:8px }
+  details.refbox>summary::-webkit-details-marker{ display:none }
+  details.refbox>summary::before{ content:"▸"; color:var(--accent); font-size:12px; transition:transform .15s }
+  details.refbox[open]>summary::before{ transform:rotate(90deg) }
+  details.refbox>summary:hover{ color:var(--indigo) }
+  .refbody{ padding:0 14px 14px }
+  .noteitem{ border:1px solid #d3d6ee; border-left:3px solid var(--indigo); background:#f6f7fd; border-radius:7px; padding:8px 11px; margin:6px 0 }
+  .noteitem-h{ font-size:11.5px; color:var(--indigo); font-weight:700 }
+  .noteitem-b{ font-size:13px; color:var(--ink); line-height:1.5; margin-top:4px; white-space:pre-wrap }
+  .row-actions{ display:flex; gap:8px; flex-wrap:wrap; margin-top:10px }
+  .k{ color:var(--muted); font-size:12px } .v{ font-weight:600 }
+  .grid2{ display:grid; grid-template-columns:1fr 1fr; gap:6px 22px }
+  .brief{ background:#f5f7f9; border:1px solid var(--line); border-radius:9px; padding:10px 12px; font-size:12.5px; margin:2px 0 12px }
+  .brief b{ color:var(--indigo) }
+  .callout{ border:1px solid #c9c2e6; background:#efecf7; border-radius:9px; padding:10px 12px; font-size:12.5px; margin:0 0 12px }
+  .callout.acc{ border-color:#bfe0cb; background:#f1faf4 }
+  .line{ border:1px solid var(--line); border-radius:9px; padding:9px 11px; margin-bottom:8px }
+  .line .top{ display:flex; justify-content:space-between; gap:10px; align-items:center }
+  .rec{ font-size:11.5px; color:var(--muted) } .rec b{ color:var(--accent) }
+  .back{ background:none; border:none; color:var(--accent); padding:0; cursor:pointer; font-size:13px }
+  .aud{ font-size:12px; color:var(--muted); border-left:2px solid var(--line); padding:2px 0 2px 10px; margin:3px 0 }
+  .err-line{ color:var(--red); font-size:12.5px; margin:6px 0 }
+  .hint{ font-size:13px; color:#41444a; margin-top:4px; line-height:1.5 }
+  .sec-title{ font-size:12px; text-transform:uppercase; letter-spacing:.4px; color:var(--muted); margin:14px 0 6px }
+  .doctools{ display:flex; gap:7px; flex-wrap:wrap; align-items:center; background:#fbfbfe; border:1px dashed #cdd2e6; border-radius:9px; padding:10px 11px; margin:2px 0 10px }
+  .doctools .lead{ width:100%; font-size:11.5px; color:var(--muted) }
+  .docslot{ margin-top:4px }
+  /* inline document preview shell */
+  .doc{ border:1px solid #d7d7d2; border-radius:8px; background:#f3f3f1; overflow:hidden; margin-top:6px }
+  .doc-chrome{ display:flex; align-items:center; gap:8px; background:#e8e8e3; padding:6px 11px; font-size:11.5px; color:#555; border-bottom:1px solid #d7d7d2 }
+  .doc-chrome .wdot{ width:9px; height:9px; border-radius:50%; background:#b7b7ae }
+  .doc-chrome .x{ margin-left:auto; border:none; background:none; color:#666; cursor:pointer; font-weight:700; font-size:14px }
+  .doc-page{ background:#fff; margin:12px; padding:16px 18px; border:1px solid #e3e3dd; box-shadow:0 1px 4px rgba(0,0,0,.06); font-family:"Times New Roman",Georgia,serif; font-size:13.5px; color:#1c1c1c; line-height:1.6 }
+  .doc-page h5{ font-size:13px; letter-spacing:.02em; margin:0 0 8px; text-transform:uppercase; color:#333 }
+  .doc-page del,.doc-page .del{ color:var(--del); text-decoration:line-through }
+  .doc-page ins,.doc-page .ins{ color:var(--ins); text-decoration:underline }
+  .dsheet{ width:100%; border-collapse:collapse; font-family:"Source Sans 3",sans-serif; font-size:12.5px }
+  .dsheet td{ border:1px solid #e3e3dd; padding:6px 9px; vertical-align:top }
+  .dsheet .kk{ background:#f3f3f1; font-weight:700; color:#333; width:34% }
+  .filebtn{ position:relative; overflow:hidden; display:inline-block }
+  .filebtn input[type=file]{ position:absolute; inset:0; opacity:0; cursor:pointer }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brandbar">
+    <svg viewBox="0 0 88 92" width="29" height="30" role="img" aria-label="CAM"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="8,28 24,46 8,64" stroke="#BDE0C2" stroke-width="7"/>
+      <polyline points="30,24 50,46 30,68" stroke="#5FBE78" stroke-width="8"/>
+      <polyline points="56,20 80,46 56,72" stroke="#4DA14F" stroke-width="9"/>
+    </g></svg>
+    <div><div class="wm">CAM</div><div class="tag">Contract Acceleration Module</div></div>
+    <span id="cobrand"></span>
+  </div>
+  <h1 id="h1">Your contract queue</h1>
+  <p class="sub" id="sub">The CAM system of record. CAM prepares &amp; routes; a person decides and signs.</p>
+  <div class="bar">
+    <span id="acc" class="pill">checking license…</span>
+    <span class="pill" id="clientPill"></span>
+    <span id="viewAs" class="pill" style="display:none"></span>
+    <span id="count" class="pill"></span>
+    <span id="msg" class="small muted"></span>
+  </div>
+  <div id="view"></div>
+</div>
+<script>
+// The coach fills __CAM_CONNECTOR_PREFIX__ with the user's Cam-License connector prefix (mcp__<id>__)
+// at create time; cam-build fills the client list. Both are substituted before the artifact is created.
+const CONN = "__CAM_CONNECTOR_PREFIX__";
+// The claude.ai connector DISPLAY NAME, used by the published-artifact "mcp" capability.
+// Viewers resolve connectors by name only, never by id, so this must match the connector's
+// name exactly as it appears in the viewer's claude.ai connector settings.
+const SERVER = "Cam-License";
+let CLIENTS = [];  // whoami's entitled list fills this at boot: the one CAM plugin spans exactly the clients the key covers
+const $ = (id)=>document.getElementById(id);
+// localStorage throws outright in some contexts (thumbnail capture, previews, blocked site data),
+// so every read and write goes through these.
+function _ls(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+function _lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+const _stored = _ls("cam.client");
+let CLIENT = (_stored && CLIENTS.includes(_stored)) ? _stored : (CLIENTS[0]||"");
+let selected = null;                 // contract_id
+let CAME_FROM_ALL = false;           // opened a contract from the "All clients" queue (restore it on back)
+let queueCache = [];
+let ME = null;                       // whoami name
+let ROLE = "advos", IS_ADVOS = true, VIEW_AS = null;
+let QFILTER = _ls("cam.filter") || "all"; // all | mine
+let QSORT   = _ls("cam.sort") || "stage";  // stage | time | person
+let CFILTER = "all";                 // counsel per-client filter
+function effRole(){ return (IS_ADVOS && VIEW_AS) ? VIEW_AS : ROLE; }
+function canExec(){ const r=effRole(); return r==="exec"||r==="advos"; }
+function canLawyer(){ const r=effRole(); return r==="lawyer"||r==="advos"; }
+function canChampion(){ const r=effRole(); return r==="champion"||canExec(); }
+function isChampionView(){ return effRole()==="champion"; }
+function isLawyerView(){ return effRole()==="lawyer"; }
+
+/* ---------- connector bridge (two hosts) ----------
+   PATH 1, Cowork panel: the host injects window.cowork.callMcpTool(fullyQualifiedName, args),
+   where the name is CONN + tool (CONN is the mcp__<id>__ prefix). Result is an MCP tool
+   result: { structuredContent? , content:[{type:"text",text}], isError? }.
+
+   PATH 2, published claude.ai artifact: window.claude.use("mcp") resolves the mcp capability
+   namespace (null when it is not served, not granted, or fails to load), then
+   callTool(SERVER, tool, input) runs the tool as the VIEWER, using the viewer's own connector
+   credentials. SERVER is the connector display name, not the mcp__<id>__ prefix. Tool failures
+   REJECT rather than returning isError, so they surface through the catch in the caller.
+   Requires the page to be published with capabilities.mcp declaring SERVER plus every tool
+   named below; an undeclared tool is refused.
+
+   Path 1 wins where both exist, so Cowork behavior is unchanged. */
+let _mcpNs = null, _mcpResolved = false;
+async function _mcp(){
+  if(_mcpResolved) return _mcpNs;
+  _mcpResolved = true;
+  try{
+    if(typeof window!=="undefined" && window.claude && typeof window.claude.use==="function"){
+      _mcpNs = await window.claude.use("mcp");   // resolves later than DOMContentLoaded; null after ~10s
+    }
+  }catch(e){ _mcpNs = null; }
+  return _mcpNs;
+}
+function _legacyBridge(){
+  if(typeof window==="undefined") return null;
+  if(window.cowork && window.cowork.callMcpTool) return (n,a)=>window.cowork.callMcpTool(n,a);
+  if(window.claude && window.claude.callMcpTool) return (n,a)=>window.claude.callMcpTool(n,a);
+  if(window.mcp && (window.mcp.callTool||window.mcp.call)) return (n,a)=>(window.mcp.callTool||window.mcp.call).call(window.mcp,n,a);
+  return null;
+}
+function _parse(text){ try{ return JSON.parse(text); }catch(e){ return null; } }
+function _unwrap(r){
+  // The capability returns the tool result on result.payload. Accept a already-parsed object,
+  // a JSON string, or an MCP content array, so one reader covers every shape.
+  if(r==null) return null;
+  let p = (typeof r==="object" && "payload" in r) ? r.payload : r;
+  if(p && typeof p==="object" && Array.isArray(p.content)){
+    const t = p.content.map(c=>(c&&c.text)||"").join("");
+    const j = _parse(t); return (j!==null) ? j : p;
+  }
+  if(typeof p==="string"){ const j=_parse(p); return (j!==null) ? j : p; }
+  return p;
+}
+async function call(tool, args){
+  const legacy = _legacyBridge();
+  if(legacy){
+    const r = await legacy(CONN+tool, args||{});
+    let data = null;
+    try{ data = r.structuredContent ?? JSON.parse(r.content[0].text); }catch(e){ data = null; }
+    if(r.isError){ const m=(data&&data.message)||(r.content&&r.content[0]&&r.content[0].text)||"error"; throw new Error(m); }
+    return data;
+  }
+  const ns = await _mcp();
+  if(ns && typeof ns.callTool==="function"){
+    const r = await ns.callTool(SERVER, tool, args||{});
+    return _unwrap(r);
+  }
+  throw new Error("CAM can't reach the Cam-License connector from here. Open this dashboard where the connector is connected.");
+}
+const esc = (s)=> String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+// clean(): decode any HTML entities already sitting in stored text (e.g. a contract title saved as
+// "Baker &amp; Hostetler") BEFORE re-escaping once, so the queue never renders a double-escaped "&amp;".
+const clean = (s)=> esc(String(s==null?"":s).replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&#39;/g,"'"));
+// contractLabel(): prefer CAM's clean "Counterparty - Contract type" fields; fall back to the raw title.
+const contractLabel = (it)=> (it && it.counterparty) ? clean(it.counterparty) + (it.contractType ? " - " + clean(it.contractType) : "") : clean(it && it.contract);
+// entityDisplay(): our contracting entity's legal name, or a bracketed placeholder when not yet confirmed.
+const entityDisplay = (it)=> (it && (it.ourEntity || it.entity)) ? clean(it.ourEntity || it.entity) : "[entity to confirm]";
+// flaggedCell(): the flagged count plus a NOT ASSESSED marker (§4) and a re-analysis-pending marker (F3c).
+const flaggedCell = (it)=> (it.flaggedCount!=null?it.flaggedCount:"-")
+  + (it.notAssessedCount? ` <span class="band band-na" title="CAM could not assess ${it.notAssessedCount} item(s)">${it.notAssessedCount} NA</span>`:"")
+  + (it.awaitingReReview? ` <span class="band band-fallback" title="CAM re-analysis of an uploaded redline is pending">re-analyze</span>`:"");
+function fmtDur(ms){ if(ms==null) return "-"; const m=Math.floor(ms/60000); if(m<60) return m+"m"; const h=Math.floor(m/60); if(h<24) return h+"h "+(m%60)+"m"; const d=Math.floor(h/24); return d+"d "+(h%24)+"h"; }
+// "Sent today" for anything under a day (or unknown), never "Sent - ago".
+function sentAgo(ms){ if(ms==null || ms<86400000) return "today"; return fmtDur(ms)+" ago"; }
+// A clean role word (for pending ownership shown as a role, not a person) and a key-hash detector.
+function roleWord(role){ return role==="lawyer"?"Counsel":role==="exec"?"the exec":role==="champion"?"the champion":role==="counterparty"?"the counterparty":""; }
+function looksLikeHash(s){ return /^[0-9a-f]{12}$/i.test(String(s==null?"":s).trim()); }
+
+// #4 (XSS): sanitize server-provided document HTML before inserting it. Strip active content and event handlers.
+function sanitizeHtml(h){
+  try{
+    const doc=new DOMParser().parseFromString(String(h==null?"":h),"text/html");
+    doc.querySelectorAll("script,style,iframe,object,embed,link,meta,base,form").forEach(n=>n.remove());
+    doc.querySelectorAll("*").forEach(el=>{
+      [...el.attributes].forEach(a=>{
+        const n=a.name.toLowerCase(), v=String(a.value||"").trim().toLowerCase();
+        if(n.startsWith("on")) el.removeAttribute(a.name);
+        else if((n==="href"||n==="src"||n==="xlink:href") && (v.startsWith("javascript:")||v.startsWith("data:text/html"))) el.removeAttribute(a.name);
+        else if(n==="style" && v.includes("expression(")) el.removeAttribute(a.name);
+      });
+    });
+    return doc.body ? doc.body.innerHTML : "";
+  }catch(e){ return ""; }
+}
+function dmName(rec){ const n=rec&&(rec.decisionMaker||(rec.decidedBy&&rec.decidedBy.name)||""); return (n&&!looksLikeHash(n))?n:""; } // #163: never render a raw key hash as the decision-maker
+// Item 11: the closed-summary "total in process" reads in day granularity and never blanks. A same-day contract
+// floors to "1d" (not "-" and not "8m"); anything a day or longer shows the precise span.
+function fmtSpan(ms){ if(ms==null) return "1d"; return ms<86400000 ? "1d" : fmtDur(ms); }
+function fmtDate(ts){ if(!ts) return "-"; try{ return new Date(ts).toLocaleDateString(undefined,{month:"short",day:"numeric"}); }catch(e){ return "-"; } }
+function stageBadge(st){ const map={ "in-review":["b-inrev","In review"],"awaiting-exec-decision":["b-await","Awaiting decision"],"redline-in-review":["b-redline","Redline in review"],"with-counsel":["b-counsel","With counsel"],"ready-to-send":["b-ready","Ready to send"],"with-counterparty":["b-cp","With counterparty"],"ready-for-signature":["b-ready","Ready for signature"],"out-for-signature":["b-redline","Out for signature"],"dead":["b-dead","Dead / lost"],"closed":["b-closed","Executed / closed"] };
+  const [c,l]=map[st]||["b-closed",st]; return `<span class="badge ${c}">${esc(l)}</span>`; }
+// Item 9: the no-go band is always labeled "Escalate-only" (the word "redline" names the marked-up draft, not a
+// risk level, so it is never a band label). Emitted value is now "escalate-only"; legacy data carries the value
+// "redline". Normalize the new value to the legacy map key so old and new data both render as Escalate-only.
+function bandBadge(b){ const key=(b==="escalate"||b==="escalate-only")?"redline":b; const c={standard:"band-standard",fallback:"band-fallback",redline:"band-redline","not-assessed":"band-na"}[key]||"band-fallback"; const label={standard:"Standard",fallback:"Fallback",redline:"Escalate-only","not-assessed":"Not assessed"}[key]||(b||"-"); return `<span class="band ${c}">${esc(label)}</span>`; }
+function isDone(it){ return it && (it.status==="dead"||it.status==="closed"||it.outcome==="dead"||it.outcome==="executed"||it.stage==="dead"||it.stage==="closed"); }
+function dueTag(ts, done){ if(done) return "<span class='muted'>-</span>"; if(!ts) return "<span class='muted'>-</span>"; const over = ts < Date.now(); return `<span class="tagd ${over?"over":"due"}">${over?"Overdue · ":""}${fmtDate(ts)}</span>`; } // item 28: no due/overdue tag once closed
+function flash(m,isErr){ const el=$("msg"); el.textContent=m||""; el.style.color = isErr? "var(--red)":"var(--muted)"; if(m) setTimeout(()=>{ if(el.textContent===m) el.textContent=""; }, 4000); }
+// Who a contract is currently WITH. Pending ownership that a pool could pick up (counsel) shows the ROLE, not a
+// person; a specific assigned person shows by name; a raw key hash is never shown (falls back to the role word).
+function withWhom(w){
+  if(!w) return "<span class='muted'>-</span>";
+  const role=w.role; const names=(w.names||[]).filter(n=> n && !looksLikeHash(n));
+  if(role==="lawyer") return "Counsel";                       // counsel is a pool - show the role
+  if(role==="counterparty") return "the counterparty";
+  if(names.length) return esc(names.join(", "));              // a specific person
+  const rw=roleWord(role); return rw ? esc(rw) : "<span class='muted'>-</span>";
+}
+// Exec decision dropdown labels (values stay accept|adjust|counsel|concede for the worker) - item 2.
+const DEC_LABELS = { accept:"accept suggested edit", adjust:"adjust suggested edit", counsel:"route to counsel", concede:"concede / no edit" };
+// CAM's recommendation shown as one of three - revise | route to counsel | concede / no edit - item 3.
+function camRecLabel(r){ r=String(r||"").toLowerCase(); if(!r) return ""; if(r==="counsel"||r==="route to counsel") return "route to counsel"; if(r==="concede"||r==="no edit"||r==="concede / no edit") return "concede / no edit"; return "revise"; }
+// #165: ONE consistent per-line "suggested edit" structure, same wording and order every time a line is shown
+// (Decide-each-line, the Decision Sheet, and What Changed). When CAM supplies the structured fields it renders
+// three labeled parts - what their language does / our standard / CAM's suggested edit (the edit in an
+// expandable box) - instead of a free-form blurb that reads differently each time. Legacy lines (only `detail`)
+// fall back to that one line so nothing regresses. `opts.decided` appends the recorded decision (for What Changed).
+function suggestionBlock(l, opts){
+  opts = opts || {};
+  const rows = [];
+  if(l.cpLanguage)   rows.push(`<div class="sg-row"><span class="sg-k">What their language does</span><span class="sg-v">${esc(l.cpLanguage)}</span></div>`);
+  if(l.ourStandard)  rows.push(`<div class="sg-row"><span class="sg-k">Our standard</span><span class="sg-v">${esc(l.ourStandard)}</span></div>`);
+  if(l.suggestedEdit) rows.push(`<details class="sg-edit" open><summary>CAM's suggested edit</summary><div class="sg-editbody">${esc(l.suggestedEdit)}</div></details>`);
+  let decided = "";
+  if(opts.decided && l.decision){
+    const w = l.note ? ` <span class="sg-v">“${esc(l.note)}”</span>` : "";
+    decided = `<div class="sg-row"><span class="sg-k">What you decided</span><span class="sg-v"><b>${esc(DEC_LABELS[l.decision]||l.decision)}</b>${w}</span></div>`;
+  }
+  if(rows.length || decided) return `<div class="suggestion">${rows.join("")}${decided}</div>`;
+  // legacy / unstructured: fall back to the single detail line
+  return l.detail ? `<div class="muted" style="margin-top:5px">${esc(l.detail)}</div>` : "";
+}
+// Default the dropdown to the existing decision, else the decision that MATCHES CAM's actual recommendation
+// (robust to phrasing via camRecLabel). Only "revise" (CAM landed a concrete suggested edit) defaults to
+// "accept suggested edit"; a "route to counsel" recommendation defaults to "route to counsel", NOT accept,
+// because CAM did not suggest a single edit to accept. Returns "" when there is no honest default (the caller
+// then forces an explicit pick rather than pre-selecting accept).
+function defaultDecisionFor(l){ if(l&&l.decision) return l.decision; const rl=camRecLabel(l&&l.recommendation); if(rl==="route to counsel") return "counsel"; if(rl==="concede / no edit") return "concede"; if(rl==="revise") return "accept"; return ""; }
+// Build the per-line decision <select> for a set of allowed options. If the natural default is not among the
+// allowed options (e.g. CAM said "route to counsel" but this viewer IS counsel and can't route to counsel, so
+// there is no suggested edit to accept), no option is pre-selected: a disabled "choose a call" placeholder is
+// shown and the viewer must pick. Never silently defaults to "accept suggested edit" when nothing was suggested.
+function lineDecSelect(l, opts){
+  let sel = defaultDecisionFor(l);
+  const needPick = !sel || !opts.includes(sel);
+  if(needPick) sel = "";
+  const ph = needPick ? `<option value="" selected disabled>choose a call...</option>` : "";
+  return `<select data-line="${l.n}" class="lineDec">${ph}${opts.map(d=>`<option value="${d}" ${sel===d?"selected":""}>${DEC_LABELS[d]}</option>`).join("")}</select>`;
+}
+
+function labelFor(c){ return c ? String(c).toUpperCase() : "-"; }
+function renderClientPill(){
+  const el=$("clientPill"); if(!el) return;
+  if(CLIENTS.length<=1){ el.innerHTML = "Client: <b>"+esc(labelFor(CLIENT))+"</b>"; return; }
+  // Multi-client keys get an "All clients" option: the queue spans every client the key covers. Opening a
+  // contract switches the working client to that contract's own, so per-contract actions stay correct.
+  const opts = [["__all__","All clients"]].concat(CLIENTS.map(c=>[c, labelFor(c)]));
+  el.innerHTML = 'Client: <select id="client" style="border:none;padding:0 0 0 4px;background:none">'+
+    opts.map(([v,l])=>`<option value="${esc(v)}" ${v===CLIENT?"selected":""}>${esc(l)}</option>`).join("")+'</select>';
+  $("client").onchange=(e)=>{ CLIENT=e.target.value; _lsSet("cam.client",CLIENT); selected=null; CAME_FROM_ALL=false; loadQueue(); };
+}
+function renderHeader(){
+  const H = {
+    exec:["Your contract queue","Every contract for your entity: decide, approve, send, and track each one."],
+    champion:["Contracts you've routed up","Track what you sent up; open approved packages and send them to the counterparty."],
+    lawyer:["Your client's contracts","Every contract for this client. When one is routed to you, you always get the whole document, never a clause in isolation."],
+    advos:["All contracts","Full queue across your clients. CAM prepares; a person decides and signs."],
+  };
+  const [h,s] = H[effRole()] || H.advos;
+  if($("h1")) $("h1").textContent = h;
+  if($("sub")) $("sub").textContent = s;
+}
+function renderViewAs(){
+  const el=$("viewAs"); if(!el) return;
+  if(!IS_ADVOS){ el.style.display="none"; return; }
+  el.style.display="";
+  const opts=[["advos","All roles"],["champion","Champion"],["exec","Exec"],["lawyer","Counsel"]];
+  el.innerHTML = 'View as: <select id="viewAsSel" style="border:none;padding:0 0 0 4px;background:none">'+
+    opts.map(([v,l])=>`<option value="${v}" ${ (VIEW_AS||"advos")===v ? "selected":"" }>${l}</option>`).join("")+'</select>';
+  $("viewAsSel").onchange=(e)=>{ VIEW_AS = (e.target.value==="advos") ? null : e.target.value; selected=null; CFILTER="all"; renderHeader(); loadQueue(); };
+}
+// Co-branding (branding service): show the active client's logo + contracting entity in the brand bar.
+// Cached per client; degrades silently to the plain CAM mark when nothing is configured or get_brand isn't
+// on this connector yet (older session), so it never blocks the dashboard.
+const BRANDS = {};
+async function renderBrand(){
+  const el = $("cobrand"); if(!el) return;
+  const slug = CLIENT;
+  if(!slug){ el.innerHTML=""; return; }
+  if(BRANDS[slug]===undefined){
+    BRANDS[slug] = null; // in-flight guard against a double fetch
+    // Cache only a CONFIGURED brand. On a miss or error, clear the entry so a brand set later this session
+    // appears on the next refresh (don't poison the cache with an empty result during KV's write lag).
+    try{ const b = await call("get_brand", { client: slug, include_logo: true }); if(b && b.configured){ BRANDS[slug] = b; } else { delete BRANDS[slug]; } }catch(e){ delete BRANDS[slug]; }
+  }
+  const b = BRANDS[slug];
+  if(!b){ el.innerHTML=""; return; }
+  const logo = (b.logo && b.logo.b64) ? `<img class="clogo" src="data:${esc(b.logo.mime||'image/png')};base64,${b.logo.b64}" alt="">` : "";
+  const name = b.primaryEntity ? `<span class="cname">${esc(b.primaryEntity)}</span>` : "";
+  // Client at the right corner: logo on top, contracting-entity name stacked underneath it (right-aligned).
+  el.innerHTML = (logo||name) ? `${logo}${name}` : "";
+}
+async function boot(){
+  try{ const w = await call("whoami"); ROLE = w.role || "advos"; IS_ADVOS = !!(w.advos || ROLE==="advos"); ME = w.name || null;
+    if(Array.isArray(w.clients) && w.clients.length){ CLIENTS = w.clients; if(!CLIENTS.includes(CLIENT)) CLIENT = CLIENTS[0]; } }
+  catch(e){ ROLE="advos"; IS_ADVOS=true; ME=null; }
+  renderClientPill(); renderViewAs(); renderHeader(); renderBrand();
+  try{ const a = await call("check_access"); $("acc").className="pill "+(a.allow?"live":"err"); $("acc").textContent = a.allow? "License active":"License "+(a.status||"?"); }
+  catch(e){ $("acc").className="pill err"; $("acc").textContent="connector error"; }
+  loadQueue();
+}
+
+/* ---------- queue ---------- */
+function needsMe(it){
+  const r=effRole(), st=it.stage;
+  if(r==="lawyer") return st==="with-counsel";
+  if(r==="champion") return st==="in-review" || st==="ready-to-send" || st==="with-counterparty";
+  if(r==="exec") return st==="awaiting-exec-decision" || st==="redline-in-review";
+  return it.status==="open"; // advos
+}
+async function loadQueue(){
+  renderBrand();   // re-cobrand for the active client (cached per client)
+  $("view").innerHTML = `<div class="card muted small">Loading queue…</div>`;
+  try{
+    // Everyone (incl. counsel now, item 16) reads the full per-client queue via list_queue; the client
+    // picker in the header switches clients for multi-client keys. The mine/all toggle filters below.
+    if(CLIENT==="__all__"){
+      // All clients: pull each client's queue in parallel and merge (each item already carries its client).
+      const lists = await Promise.all(CLIENTS.map(c=> call("list_queue",{client:c}).then(q=>(q.items||[])).catch(()=>[])));
+      queueCache = lists.flat();
+    } else {
+      const q = await call("list_queue", { client: CLIENT });
+      queueCache = q.items||[];
+    }
+    if(selected){ return renderDetail(); }
+    renderQueue();
+  }catch(e){ $("view").innerHTML = `<div class="card"><div class="err-line">Couldn't load the queue: ${esc(e.message)}</div><div class="hint">If this says cross-client or scope, this client isn't on your key.</div></div>`; }
+}
+const STAGE_RANK = { "in-review":-1,"awaiting-exec-decision":0,"redline-in-review":1,"with-counsel":2,"ready-to-send":3,"with-counterparty":4,"ready-for-signature":4.3,"out-for-signature":4.6,"closed":5,"dead":6 };
+function submitBtn(){ return isLawyerView()? "" : `<button class="chip" data-act="submit-contract" style="margin-left:auto">+ Submit a contract</button>`; }
+function filterSortControls(){
+  const f=(v,l)=>`<button class="chip ${QFILTER===v?"on":""}" data-filt="${v}">${l}</button>`;
+  const s=(v,l)=>`<button class="chip ${QSORT===v?"on":""}" data-sort="${v}">${l}</button>`;
+  return `<div class="controls">
+    <span class="ctl-label">Show</span>${f("all","All")}${f("mine","Needs my action")}
+    <span class="ctl-label" style="margin-left:8px">Sort</span>${s("stage","Stage")}${s("time","Time in process")}${s("person","Person")}
+    ${submitBtn()}</div>`;
+}
+function counselControls(){
+  const clients=[...new Set(queueCache.map(i=>i.client).filter(Boolean))];
+  if(clients.length<=1) return `<div class="controls">${submitBtn()}</div>`;
+  const c=(v,l)=>`<button class="chip ${CFILTER===v?"on":""}" data-cfilt="${v}">${l}</button>`;
+  return `<div class="controls"><span class="ctl-label">Client</span>${c("all","All")}${clients.map(x=>c(x,labelFor(x))).join("")}${submitBtn()}</div>`;
+}
+function renderQueue(){
+  let items = queueCache.slice();
+  // Item 16: counsel gets the same mine/all toggle as exec & champion (not just items routed to them).
+  if(QFILTER==="mine") items = items.filter(needsMe);
+  items.sort((a,b)=>{
+    if(QSORT==="time") return (b.totalMs||0)-(a.totalMs||0);
+    if(QSORT==="person"){ const an=(a.withWhom&&a.withWhom.names&&a.withWhom.names[0])||""; const bn=(b.withWhom&&b.withWhom.names&&b.withWhom.names[0])||""; return an.localeCompare(bn); }
+    return (STAGE_RANK[a.stage]??9)-(STAGE_RANK[b.stage]??9) || (b.createdTs||0)-(a.createdTs||0);
+  });
+  $("count").textContent = items.length + (items.length===1?" contract":" contracts");
+  const controls = filterSortControls();
+
+  if(!items.length){
+    $("view").innerHTML = controls + `<div class="card muted">${QFILTER==="mine"?"Nothing needs your action right now.":"No contracts routed yet for this client."}</div>`;
+    wireQueueControls(); return;
+  }
+
+  let head, rows;
+  if(isChampionView()){
+    head = `<tr><th>Contract</th><th>Currently with</th><th>Flagged</th><th>Elapsed (total / stage)</th><th>Status</th></tr>`;
+    rows = items.map(it=>`<tr class="row" data-id="${esc(it.contract_id)}">
+      <td><div class="v">${contractLabel(it)}</div><div class="small muted">${esc(it.side||"")} · ${esc(it.contract_id)}</div></td>
+      <td class="small">${withWhom(it.withWhom)}</td>
+      <td class="mono small">${flaggedCell(it)}</td>
+      <td class="mono small">${fmtDur(it.totalMs)}<div class="small muted">stage ${fmtDur(it.timeInStageMs)}</div></td>
+      <td>${stageBadge(it.stage)}${it.roundNum>1?` <span class="small muted">R${it.roundNum}</span>`:""}</td></tr>`).join("");
+  } else if(isLawyerView()){
+    head = `<tr><th>Client</th><th>Contract</th><th>Stage / with</th><th>Flagged</th><th>Due</th><th>Elapsed (total / stage)</th></tr>`;
+    rows = items.map(it=>`<tr class="row" data-id="${esc(it.contract_id)}">
+      <td class="v">${esc(labelFor(it.client))}</td>
+      <td><div class="v">${contractLabel(it)}</div><div class="small muted">${esc(it.side||"")}</div></td>
+      <td>${stageBadge(it.stage)}${it.roundNum>1?` <span class="small muted">R${it.roundNum}</span>`:""}<div class="small muted">with ${withWhom(it.withWhom)}</div></td>
+      <td class="mono small">${flaggedCell(it)}</td>
+      <td class="small">${dueTag(it.dueTs, isDone(it))}</td>
+      <td class="mono small">${fmtDur(it.totalMs)}<div class="small muted">stage ${fmtDur(it.timeInStageMs)}</div></td></tr>`).join("");
+  } else {
+    const allView = (CLIENT==="__all__");   // show a Client column when the queue spans all clients
+    head = `<tr>${allView?"<th>Client</th>":""}<th>Our entity</th><th>Contract</th><th>Stage / with</th><th>Flagged</th><th>Elapsed (total / stage)</th><th>Due</th></tr>`;
+    rows = items.map(it=>`<tr class="row" data-id="${esc(it.contract_id)}">
+      ${allView?`<td class="v">${esc(labelFor(it.client))}</td>`:""}
+      <td class="v">${entityDisplay(it)}</td>
+      <td><div class="v">${contractLabel(it)}</div><div class="small muted">${esc(it.side||"")} · ${esc(it.guardrailSet||it.contract_id)}</div></td>
+      <td>${stageBadge(it.stage)}${it.roundNum>1?` <span class="small muted">R${it.roundNum}</span>`:""}<div class="small muted">with ${withWhom(it.withWhom)}</div></td>
+      <td class="mono small">${flaggedCell(it)}</td>
+      <td class="mono small">${fmtDur(it.totalMs)}<div class="small muted">stage ${fmtDur(it.timeInStageMs)}</div></td>
+      <td>${dueTag(it.dueTs, isDone(it))}</td></tr>`).join("");
+  }
+  $("view").innerHTML = controls +
+    `<div class="card" style="padding:4px 4px 0;overflow-x:auto"><table style="min-width:560px"><thead>${head}</thead><tbody>${rows}</tbody></table></div>
+     <p class="hint">Rows are the routing record only, no clause text. Open one to view its documents, decide, route, or send.</p>`;
+  wireQueueControls();
+  document.querySelectorAll("tr.row").forEach(r=> r.onclick=()=>{ selected=r.getAttribute("data-id");
+    if(CLIENT==="__all__"){ const it=queueCache.find(x=>x.contract_id===selected); if(it&&it.client){ CAME_FROM_ALL=true; CLIENT=it.client; renderClientPill(); renderBrand(); } }
+    docSlotState={}; renderDetail(); });
+}
+function wireQueueControls(){
+  document.querySelectorAll("[data-filt]").forEach(b=> b.onclick=()=>{ QFILTER=b.getAttribute("data-filt"); _lsSet("cam.filter",QFILTER); renderQueue(); });
+  document.querySelectorAll("[data-sort]").forEach(b=> b.onclick=()=>{ QSORT=b.getAttribute("data-sort"); _lsSet("cam.sort",QSORT); renderQueue(); });
+  document.querySelectorAll("[data-cfilt]").forEach(b=> b.onclick=()=>{ CFILTER=b.getAttribute("data-cfilt"); renderQueue(); });
+  const sc=document.querySelector('[data-act="submit-contract"]'); if(sc) sc.onclick=submitContractInfo;
+}
+function submitContractInfo(){
+  infoModal("Submit a contract for review",
+    "To start a NEW contract: go to your CAM project, open a new Cowork session, and upload the contract there. CAM runs the review with you, then it appears back here in the queue.<br><br>"+
+    "For a counterparty's reply to a contract already in CAM, don't start over: open that contract and use <b>Log counterparty response</b>, which continues the same deal (history and timers intact) as the next round.");
+}
+
+/* ---------- detail ---------- */
+let currentRec = null;
+let docSlotState = {}; // which doc is showing
+// Item 5: a mutating tool returns the fresh full record; render the detail from it once, instead of an
+// immediate get_review_item re-read that races the eventually-consistent store (was: reassign name lagged).
+let _freshRec = null, _freshCur;
+
+/* ---------- 1.22.0 handoff notes + directive-first helpers ---------- */
+function roleLabel(r){ return ({exec:"exec",lawyer:"counsel",champion:"champion",advos:"ADVOS"}[r])||r||""; }
+// The active inbound handoff note addressed to THIS viewer (and not one they wrote themselves).
+function inboundNote(rec){
+  const h = rec && rec.handoff;
+  if(!h || !h.text) return null;
+  const to = h.toRole;
+  const mine = (to==="exec" && canExec()) || (to==="lawyer" && canLawyer()) || (to==="champion" && canChampion()) || effRole()==="advos";
+  if(!mine) return null;
+  if(h.fromRole && h.fromRole===effRole()) return null; // don't echo a viewer their own note
+  return h;
+}
+function handoffHtml(n){
+  const who = esc((n.from && !looksLikeHash(n.from)) ? n.from : (roleLabel(n.fromRole) || "Someone")); // #163: never show a raw key hash as the author
+  const rl = n.fromRole ? ` <span class="muted">(${esc(roleLabel(n.fromRole))})</span>` : "";
+  return `<div class="handoff"><div class="handoff-h"><span class="handoff-dot"></span>Note from ${who}${rl}</div><div class="handoff-body">${esc(n.text)}</div></div>`;
+}
+// Every handoff note on the record, newest last. Falls back to the legacy single counselNote (pre-1.22 records,
+// e.g. an older contract whose counsel note lives only in that field) so a historical note is still shown.
+function notesList(rec){
+  if(Array.isArray(rec.notes) && rec.notes.length) return rec.notes.map(n=>({from:n.from,fromRole:n.fromRole,toRole:n.toRole,text:n.text,ts:n.ts}));
+  if(rec.counselNote) return [{from:rec.counselActedBy?"Counsel":null,fromRole:rec.counselActedBy?"lawyer":null,toRole:"exec",text:rec.counselNote,ts:null}];
+  return [];
+}
+function _fmtDate(ts){ if(!ts) return ""; try{ return new Date(ts).toLocaleDateString("en-US",{month:"short",day:"numeric"}); }catch(e){ return ""; } }
+const AUDIT_LABELS={review_opened:"Review opened",docs_attached:"Documents attached",routed_up:"Routed up to the exec",decisions_submitted:"Decisions submitted",decisions_reopened:"Decisions reopened",routed_to_counsel:"Routed to counsel",redline_edited:"Redline edited",reanalysis_submitted:"CAM re-analysis",counsel_decisions:"Counsel decisions recorded",counsel_released:"Counsel sent it back",approved:"Approved",champion_assigned:"Champion assigned",signoff_requested:"Sent for sign-off",sent_to_counterparty:"Sent to the counterparty"};
+// Notes + activity history, shown in the Reference box so a note is findable at any stage, by any viewer.
+function activityHtml(rec){
+  const notes=notesList(rec);
+  const notesHtml = notes.length
+    ? notes.map(n=>`<div class="noteitem"><div class="noteitem-h">${esc((n.from&&!looksLikeHash(n.from))?n.from:(n.fromRole?roleLabel(n.fromRole):"Note"))}${n.fromRole?` <span class="muted">(${esc(roleLabel(n.fromRole))}${n.toRole?" → "+esc(roleLabel(n.toRole)):""})</span>`:""}${n.ts?` <span class="muted">· ${esc(_fmtDate(n.ts))}</span>`:""}</div><div class="noteitem-b">${esc(n.text)}</div></div>`).join("")
+    : `<div class="muted small">No notes yet. A note travels with CAM when someone routes a contract to the next person.</div>`;
+  const aud=(rec.audit||[]).slice().reverse();
+  const audHtml = aud.length
+    ? aud.map(a=>`<div class="aud">${esc(AUDIT_LABELS[a.action]||String(a.action||"").replace(/_/g," "))}${a.role?` <span class="muted">· ${esc(roleLabel(a.role))}</span>`:""}${a.ts?` <span class="muted">· ${esc(_fmtDate(a.ts))}</span>`:""}</div>`).join("")
+    : `<div class="muted small">No activity yet.</div>`;
+  return `<div class="sec-title" style="margin-top:14px">Notes</div>${notesHtml}<div class="sec-title" style="margin-top:12px">Activity</div>${audHtml}`;
+}
+// Whether the Reference box should open by default: a note is addressed to the viewer, or the viewer is the
+// decider at a stage where the Decision Sheet / documents matter.
+function needsAttention(rec){
+  const st=rec.stage;
+  if(st==="awaiting-exec-decision") return canExec()||canLawyer();
+  if(st==="redline-in-review") return canExec();
+  if(st==="with-counsel") return canLawyer();
+  if(st==="ready-for-signature") return canExec();
+  return false;
+}
+async function renderDetail(){
+  // Item 5: if a just-completed action handed back the fresh full record for THIS contract, render from it
+  // (no racy re-read). Used once, then cleared so later views re-read normally.
+  if(_freshRec && _freshRec.contract_id===selected){ const rec=_freshRec, curRed=(_freshCur!==undefined?_freshCur:null); _freshRec=null; _freshCur=undefined; return renderDetailFrom(rec, curRed); }
+  $("view").innerHTML = `<div class="card muted small">Loading contract…</div>`;
+  let rec, curRed=null; try{ const R = await call("get_review_item", { client: CLIENT, contract_id: selected }); rec = R.item; curRed = R.currentRedline||null; }
+  catch(e){ $("view").innerHTML = `<div class="card"><button class="back" onclick="__back()">← Queue</button><div class="err-line">${esc(e.message)}</div></div>`; return; }
+  return renderDetailFrom(rec, curRed);
+}
+async function renderDetailFrom(rec, curRed){
+  if(rec) rec.__currentRedline = curRed; // the redline "show redline" resolves to (regenerated or uploaded), from the worker
+  currentRec = rec;
+  const st = rec.stage;
+  const b = rec.brief||{};
+  // Render WHATEVER keys the brief carries (clients differ - e.g. FFR uses risk_tier / whose_paper /
+  // guardrails_version), not a fixed subset, so nothing silently drops. CAM's recommendation gets its
+  // own line below. cp leads; mode + the recommendation are handled specially.
+  const REC_KEYS = ["cam_recommendation","recommendation","cam_rec"];
+  const SKIP = new Set(["cp","mode"].concat(REC_KEYS));
+  const prettyKey = (k)=> ({cp:"Counterparty",entity:"Entity",value:"Value",term:"Term",risk:"Risk",risk_tier:"Risk tier",paper:"Whose paper",whose_paper:"Whose paper",guardrails_version:"Guardrails version",event_date:"Event date"}[k]) || k.replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase());
+  const briefBits = [];
+  if(b.cp) briefBits.push(`<b>Counterparty:</b> ${esc(b.cp)}`);
+  Object.keys(b).forEach(k=>{ if(SKIP.has(k)) return; const v=b[k]; if(v==null||v===""||typeof v==="object") return; briefBits.push(`<b>${esc(prettyKey(k))}:</b> ${esc(v)}`); });
+  const _totMs = rec.createdTs ? (Date.now()-rec.createdTs) : null;
+  const _stgMs = (rec.stageSince||rec.createdTs) ? (Date.now()-(rec.stageSince||rec.createdTs)) : null;
+  briefBits.push(`<b>In process:</b> ${fmtDur(_totMs)} (${fmtDur(_stgMs)} in stage)`);
+  briefBits.push(`<b>Round ${rec.roundNum||1}</b>`);
+  if(rec.guardrailSet||b.mode){ const _md=b.mode?(/live/i.test(b.mode)?"Live":(/dev/i.test(b.mode)?"In Dev":esc(b.mode))):""; briefBits.push(`<b>Guardrails:</b> ${esc(rec.guardrailSet||"-")}${_md?` &middot; status: <b>${_md}</b>`:""}`); }
+  const camRec = REC_KEYS.map(k=>b[k]).find(Boolean) || null;
+  const summaryBits=[];
+  if(b.cp) summaryBits.push(`<b>${esc(b.cp)}</b>`);
+  if(b.risk_tier||b.risk) summaryBits.push("Risk: "+esc(b.risk_tier||b.risk));
+  summaryBits.push("Round "+(rec.roundNum||1));
+  summaryBits.push("with "+withWhom(rec.owner));
+  // Compact summary always visible; the full brief (every field) tucked behind an expander so it does not
+  // bury the action. CAM's recommendation stays visible.
+  const briefHtml = `<div class="brief"><div>${summaryBits.join(" &nbsp;·&nbsp; ")}</div>${camRec?`<div style="margin-top:6px"><b>CAM recommendation:</b> ${esc(camRec)}</div>`:""}<details style="margin-top:7px"><summary class="small" style="cursor:pointer;color:var(--accent);font-weight:600">Show full brief</summary><div class="small" style="margin-top:7px;line-height:1.55">${briefBits.join(" &nbsp;·&nbsp; ")}</div></details></div>`;
+
+  // latest counterparty response callout (for a re-review round)
+  const resp = (rec.responses||[]);
+  const last = resp.length? resp[resp.length-1] : null;
+  let callout = "";
+  if(last && (rec.roundNum||1)>1 && (st==="awaiting-exec-decision" || st==="in-review")){
+    if(last.kind==="accepted"){
+      callout = `<div class="callout acc"><b>The counterparty accepted our changes${last.comments?": “"+esc(last.comments)+"”":""}.</b> ${last.doc?`<button class="chan" data-doc="redline">📎 open their draft</button> `:""}Nothing to re-flag; it's ready to finalize for signature.</div>`;
+    } else {
+      // Item 4: don't claim CAM re-reviewed until it actually has. awaitingReReview means the draft is logged
+      // but the substantive re-review still has to happen in CAM's chat.
+      const note = rec.awaitingReReview
+        ? (last.doc
+            ? "Their returned draft is attached. Ask CAM in your chat to re-review it against your guardrails; the decision lines below fill in from that re-review."
+            : "No revised draft came back, just their comment. Ask CAM to assess their ask against your guardrails; the decision lines below fill in from that.")
+        : "CAM re-reviewed this round; the lines below reflect it.";
+      callout = `<div class="callout"><b>Counterparty countered (round ${rec.roundNum}):</b> ${last.comments?"“"+esc(last.comments)+"”":""} ${last.doc?`<button class="chan" data-doc="redline">📎 open their draft</button>`:""}<div class="muted" style="margin-top:4px">${note}</div>${rec.awaitingReReview?reReviewPromptBox(rec):""}</div>`;
+    }
+  }
+
+  // Directive-first layout (1.22.0): LEAD with a role/stage directive card (the one next step + any inbound
+  // handoff note addressed to this viewer), keep the counterparty callout and the action forms visible, and
+  // DEMOTE the brief, documents, Decision Sheet and checklist into a collapsed Reference box. The user lands on
+  // what to do, not a screen of reference.
+  const note = inboundNote(rec);
+  const titleHtml = contractLabel({counterparty:(rec.brief&&(rec.brief.counterparty||rec.brief.cp))||null,contractType:(rec.brief&&rec.brief.contractType)||null,contract:rec.contract});
+  const directive = `
+  <div class="card directive">
+    <button class="back" onclick="__back()">← Queue</button>
+    <div class="dir-top">
+      <div class="dir-title">${titleHtml}</div>
+      <div style="text-align:right;white-space:nowrap">${stageBadge(st)}${rec.roundNum>1?` <span class="small muted">round ${rec.roundNum}</span>`:""}</div>
+    </div>
+    <div class="dir-what">${nextStep(rec)||"This contract is moving through CAM; nothing is waiting on you right now."}</div>
+    ${note?handoffHtml(note):""}
+  </div>`;
+
+  const refInner = `
+    <div class="grid2">
+      <div><span class="k">Champion</span> <span class="v">${esc(rec.routedBy||"none assigned")}</span></div>
+      <div><span class="k">Decision-maker</span> <span class="v">${esc(dmName(rec)||"-")}</span></div>
+      <div><span class="k">With</span> <span class="v">${withWhom(rec.owner)}</span></div>
+      <div><span class="k">Outcome</span> <span class="v">${esc(rec.outcome||"open")}</span></div>
+    </div>
+    ${(canExec()||effRole()==="champion") && rec.status!=="closed" && rec.status!=="dead" ? `<div style="margin-top:8px"><button class="chip" data-act="reassign">Reassign champion</button></div>` : ""}
+    <div class="small muted" style="margin-top:9px">${esc(rec.side||"")} · ${esc(rec.guardrailSet||"")} · ${esc(rec.contract_id)}</div>
+    ${briefHtml}
+    ${docTools(rec)}
+    <div id="docslot" class="docslot"></div>
+    ${activityHtml(rec)}`;
+  const _noteCount = notesList(rec).length;
+  const refOpen = (note || needsAttention(rec) || _noteCount) ? " open" : "";
+  const reference = `<details class="card refbox"${refOpen}><summary>Reference - brief, documents, Decision Sheet${_noteCount?` · ${_noteCount} note${_noteCount>1?"s":""}`:""} &amp; activity</summary><div class="refbody">${refInner}</div></details>`;
+
+  $("view").innerHTML = directive + callout + stageBody(rec) + reference;
+  wireDetail(rec);
+  // Pre-open the Decision Sheet inline when a note is addressed to this viewer, so the open items are right there.
+  if(docSlotState[rec.contract_id]) showDoc(docSlotState[rec.contract_id], rec, true);
+  else if(note) showDoc("sheet", rec, true);
+}
+function __back(){ selected=null; currentRec=null; if(CAME_FROM_ALL){ CLIENT="__all__"; CAME_FROM_ALL=false; renderClientPill(); } loadQueue(); }
+window.__back = __back;
+
+/* ---------- documents ---------- */
+function availableDocs(rec){
+  const refs=rec.refs||{}, pkg=rec.package||{};
+  const list=[];
+  // internal redline (view + docx): resolve to the CURRENT redline the worker reports - the regenerated
+  // one after decisions (item 4) or an uploaded own-redline (items 10/11), not the stale original.
+  const cur = rec.__currentRedline || null;
+  const curIsUpload = !!(cur && cur.kind && cur.kind!=="cam"); // an uploaded own-redline or the counterparty's returned draft
+  // Item 33: for an uploaded version with no HTML preview of its OWN, do NOT fall back to CAM's preview
+  // (that showed CAM's content under the uploader's name). No view -> the viewer says "use Download."
+  const redView = (cur&&cur.viewRef) || (curIsUpload ? null : (refs.redline||null));
+  const redDocx = (cur&&cur.ref) || refs.redlineDocx || null;
+  const _redAuthor = (cur && cur.author && !looksLikeHash(cur.author)) ? cur.author : (cur && cur.kind ? (roleLabel(cur.kind)||cur.kind) : ""); // #163: never show a raw key hash as the author
+  const redLabel = curIsUpload ? ("Redline + comments (latest: " + clean(String(_redAuthor).slice(0,40)) + ")") : "Redline + comments";
+  if(redView||redDocx) list.push({key:"redline",label:redLabel,view:redView,docx:redDocx});
+  // Item 1/2: keep CAM's generated HTML redline viewable as its OWN entry ONLY when the main redline button
+  // can't already show it, i.e. when the current version's preview isn't CAM's preview (an upload with no
+  // preview of its own, or a different one). If the current redline already renders CAM's preview, a second
+  // "CAM's redline (preview)" button is a confusing duplicate, so don't add it.
+  if(refs.redline && redView !== refs.redline) list.push({key:"camredline",label:"CAM's redline (preview)",view:refs.redline,docx:refs.redlineDocx||null});
+  // decision sheet: rendered from record; docx optional
+  list.push({key:"sheet",label:"Decision Sheet",render:"sheet",docx:refs.decisionSheet||null});
+  // counterparty-ready redline
+  { const view=pkg.counterpartyRedlineRef||refs.counterpartyRedlineView||refs.counterpartyRedlineRef||null, dx=pkg.counterpartyRedlineDocx||refs.counterpartyRedlineDocx||null; if(view||dx) list.push({key:"clean",label:"Counterparty-ready redline",view,docx:dx}); }
+  // message pack (combined) OR its separate pieces (cover note + talking points) when only those are attached.
+  { const view=pkg.messagePackRef||refs.messagePackView||refs.messagePackRef||null, dx=pkg.messagePackDocx||refs.messagePackDocx||null;
+    if(view||dx){ list.push({key:"pack",label:"Message pack",view,docx:dx}); }
+    else {
+      if(refs.coverNote) list.push({key:"cover",label:"Cover note",docx:refs.coverNote});
+      if(refs.talkingPoints) list.push({key:"talk",label:"Talking points",docx:refs.talkingPoints});
+    }
+  }
+  // what changed (rendered from record; item 30: downloadable Word when CAM built one)
+  list.push({key:"changed",label:"What changed",render:"changed",docx:refs.whatChangedDocx||null});
+  // final
+  if(rec.finalRef) list.push({key:"final",label:"Final version",docx:rec.finalRef});
+  return list;
+}
+function docTools(rec){
+  const docs=availableDocs(rec);
+  const btns=docs.map(d=>`<button class="chip" data-doc="${d.key}">${esc(d.label)}</button>`).join("");
+  const open = rec.status!=="closed" && rec.status!=="dead";
+  // "Attach CAM's documents" = the way to put CAM's OWN built files (redline + preview + Decision Sheet + What
+  // Changed) on the record via attach_refs. This is the control to use when CAM's sandbox upload was blocked.
+  // Exec or the assigned champion, open contracts. (Round 5: replaces the old single-file "Attach the redline",
+  // which mis-used submit_redline_edit and landed the Decision Sheet as an exec "redline version".)
+  const attach = (open && (canExec() || canChampion())) ? `<button class="chip" data-act="attachdocs">Attach CAM's documents</button>` : "";
+  // "Upload my own EDITED redline" = a personal edit that becomes a new redline VERSION (submit_redline_edit).
+  // Only at the stage where editing the redline is that person's turn (exec at redline-in-review, counsel with it),
+  // so it can't be grabbed by mistake to attach CAM's files.
+  const canUploadRedline = (canExec() && rec.stage==="redline-in-review") || (canLawyer() && rec.stage==="with-counsel");
+  const up = (open && canUploadRedline) ? `<span class="filebtn" style="margin-left:auto"><button class="chip" data-act="upload-redline-btn">Upload my own edited redline</button><input type="file" data-act="upload-redline" accept=".docx,.doc,.pdf"></span>` : "";
+  return `<div class="doctools"><div class="lead">Documents - view inline; download the Word file to edit or send.</div>${btns}${attach}${up}</div>`;
+}
+// item 27: normalize base64 (strip whitespace + a data: prefix, URL-safe -> standard, pad) so atob never throws.
+function cleanB64(b64){
+  let s=String(b64||"").trim();
+  if(s.slice(0,5)==="data:"){ const c=s.indexOf(","); if(c>=0) s=s.slice(c+1); }
+  s=s.replace(/\s+/g,"").replace(/-/g,"+").replace(/_/g,"/"); while(s.length%4) s+="=";
+  return s; }
+function b64ToBytes(b64){ const s=cleanB64(b64); const bin=atob(s); const a=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i); return a; }
+async function fetchDoc(id){ const r=await call("get_document",{client:CLIENT,item_id:id}); return r; }
+let _dlNs = null, _dlResolved = false;
+async function _downloads(){
+  if(_dlResolved) return _dlNs;
+  _dlResolved = true;
+  try{ if(typeof window!=="undefined" && window.claude && typeof window.claude.use==="function") _dlNs = await window.claude.use("downloads"); }
+  catch(e){ _dlNs = null; }
+  return _dlNs;
+}
+// Item 1: Cowork's save layer only allows a fixed set of extensions; a legacy ".doc" is refused. Word opens a
+// binary .doc renamed .docx fine, so present those as .docx; leave everything else as-is.
+function dlName(name){ return String(name||"document").replace(/\.doc$/i, ".docx"); }
+async function download(id){
+  try{
+    const r=await fetchDoc(id);
+    if(!r || r.ok===false || !r.content_base64){ flash((r&&r.message) || "That file isn't available to download yet. Ask CAM in your chat to build and attach it.", true); return; }
+    const mime=r.mime||"application/octet-stream";
+    const name=dlName(r.filename||"document");
+    // A blob <a download> is silently blocked in the published-artifact sandbox, so a save there
+    // must go through the "downloads" capability: claude.use("downloads") then save({filename,data}).
+    // The viewer sees a confirmation and may decline, so a save is never silent or guaranteed.
+    // Blob stays the Cowork fallback.
+    const legacyCap = (typeof window!=="undefined") && (
+      (window.cowork && window.cowork.downloadFile) ||
+      (window.downloads && window.downloads.save) || null);
+    // Item 2: hand the legacy save layer CLEANED standard base64 (it runs its own atob; raw stored base64 with
+    // line breaks / a data: prefix made it throw "The string to be decoded is not correctly encoded").
+    if(legacyCap){ await legacyCap({ filename:name, content_base64:cleanB64(r.content_base64), mime }); return; }
+    const dl = await _downloads();
+    if(dl){
+      const save = (typeof dl==="function") ? dl : dl.save;
+      await save.call(dl, { filename:name, data:b64ToBytes(r.content_base64), mimeType:mime });
+      return;
+    }
+    const blob=new Blob([b64ToBytes(r.content_base64)],{type:mime});
+    const url=URL.createObjectURL(blob); const aEl=document.createElement("a");
+    aEl.href=url; aEl.download=name; document.body.appendChild(aEl); aEl.click(); aEl.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),4000);
+  }catch(e){ flash("Couldn't save the file: "+e.message, true); }
+}
+window.__download = download;
+async function showDoc(key, rec, keepState){
+  const slot=$("docslot"); if(!slot) return;
+  const d = availableDocs(rec).find(x=>x.key===key); if(!d) return;
+  if(!keepState && docSlotState[rec.contract_id]===key){ slot.innerHTML=""; delete docSlotState[rec.contract_id]; return; }
+  docSlotState[rec.contract_id]=key;
+  const openWord = d.docx? `<button class="chip" onclick="__download('${esc(d.docx)}')">Download</button>` : "";
+  const chrome=(title,inner)=>`<div class="doc"><div class="doc-chrome"><span class="wdot"></span>${esc(title)} ${openWord?'<span style="margin-left:6px">'+openWord+'</span>':''}<button class="x" onclick="__closeDoc()">×</button></div><div class="doc-page">${inner}</div></div>`;
+  if(d.render==="sheet"){ slot.innerHTML=chrome(clean(rec.contract)+" - Decision Sheet", sheetHtml(rec)); return; }
+  if(d.render==="changed"){ slot.innerHTML=chrome(clean(rec.contract)+" - what changed", changedHtml(rec)); return; }
+  if(d.view){
+    slot.innerHTML=`<div class="doc"><div class="doc-chrome"><span class="wdot"></span>${esc(d.label)} ${openWord?'<span style="margin-left:6px">'+openWord+'</span>':''}<button class="x" onclick="__closeDoc()">×</button></div><div class="doc-page muted">Loading…</div></div>`;
+    try{
+      const r=await fetchDoc(d.view);
+      const html = (r.mime&&/html/i.test(r.mime)) ? decodeURIComponent(escape(atob(r.content_base64))) : ("<pre style='white-space:pre-wrap;font-family:inherit'>"+esc(decodeURIComponent(escape(atob(r.content_base64))))+"</pre>");
+      slot.querySelector(".doc-page").innerHTML = sanitizeHtml(html);
+    }catch(e){
+      slot.querySelector(".doc-page").innerHTML = `<span class="muted">This document isn't available to preview yet${d.docx?" - use Download":""}. (${esc(e.message)})</span>`;
+    }
+    return;
+  }
+  // docx-only (no inline HTML preview was threaded for this version)
+  const _dxHint = d.key==="redline"
+    ? " No inline preview was attached for this redline, so it can't render here. Download to read it, or re-attach it through <b>Attach CAM's documents</b> including its HTML preview (the redline-view slot) so it shows inline next time."
+    : (openWord?" Use Download above to save it.":"");
+  slot.innerHTML=chrome(d.label, `<span class="muted">This is a Word file.${_dxHint}</span>`);
+}
+function __closeDoc(){ const slot=$("docslot"); if(slot) slot.innerHTML=""; if(currentRec) delete docSlotState[currentRec.contract_id]; }
+window.__closeDoc = __closeDoc;
+function sheetHtml(rec){
+  const b=rec.brief||{};
+  const meta=[["Counterparty",b.counterparty||b.cp],["Client entity",b.ourEntity||b.entity],["Contract type",b.contractType],["Value / Term",[b.value,b.term].filter(Boolean).join(" · ")],["Risk / Paper",[b.risk,b.paper].filter(Boolean).join(" · ")]].filter(r=>r[1]);
+  // Show the per-line detail (what the provision says + what CAM recommends and why). This is stored on every
+  // line; the inline sheet used to drop it, which made it read as a bare "revise" with no direction.
+  const rows=(rec.lines||[]).map(l=>{
+    const det = suggestionBlock(l);
+    return `<tr><td class="kk">${l.n}. ${esc(l.title)} (${esc(l.band||"")})</td><td><b>CAM recommendation: ${esc(camRecLabel(l.recommendation)||"-")}</b>${det}${l.decision?`<div style="margin-top:3px">Decision: <b>${esc(DEC_LABELS[l.decision]||l.decision)}</b></div>`:""}${l.note?`<div class="muted">“${esc(l.note)}”</div>`:""}</td></tr>`;
+  }).join("");
+  const rev=(rec.reviewed||[]);
+  const revRows = rev.length ? `<tr><td colspan="2" class="kk" style="padding-top:10px;color:var(--indigo)">Reviewed items (Part B)</td></tr>` + rev.map(r=>`<tr><td class="kk">${r.n!=null?esc(r.n+". "):""}${esc(r.title||"")}${r.cite?` <span class="muted">(${esc(r.cite)})</span>`:""}</td><td>${bandBadge(r.band||"standard")}${r.present===false?' <span class="muted">absent</span>':""}${r.note?`<div class="muted" style="margin-top:3px">${esc(r.note)}</div>`:""}</td></tr>`).join("") : "";
+  return `<table class="dsheet">${meta.map(m=>`<tr><td class="kk">${esc(m[0])}</td><td>${esc(m[1])}</td></tr>`).join("")}${rows}${revRows}</table>${rev.length?"":`<p class="hint">This is the decision summary (Part A). Open the full <b>Decision Sheet</b> download above for the complete reviewed-items checklist.</p>`}`;
+}
+function changedHtml(rec){
+  // Item 14: show the actual change per line - what CAM recommended (from) -> what the exec decided (to),
+  // plus the exec's own wording and what the provision is - not just the decision verb.
+  const rows=(rec.lines||[]).map(l=>{
+    const from = l.recommendation ? esc(camRecLabel(l.recommendation)) : "-";
+    const to = l.decision ? esc(DEC_LABELS[l.decision]||l.decision) : "(no decision yet)";
+    const change = `CAM recommended <b>${from}</b> &nbsp;→&nbsp; you decided <b>${to}</b>`;
+    const note = l.note ? `<br><span class="muted">Your wording: “${esc(l.note)}”</span>` : "";
+    const sb = suggestionBlock(l); // consistent: what their language does / our standard / CAM's suggested edit
+    return `<tr><td class="kk">${l.n}. ${esc(l.title)} ${bandBadge(l.band)}</td><td>${sb}<div style="margin-top:4px">${change}${note}</div></td></tr>`;
+  }).join("");
+  let extra="";
+  if(rec.handoff&&rec.handoff.text){ const n=rec.handoff; const _nf=(n.from&&!looksLikeHash(n.from))?n.from:(roleLabel(n.fromRole)||"a reviewer"); const lbl = n.toRole==="lawyer" ? "Note to counsel" : ("Note from "+_nf); extra+=`<tr><td class="kk">${esc(lbl)}</td><td>${esc(n.text)}</td></tr>`; } /* #163: never show a raw key hash as the author */
+  else if(rec.counselNote) extra+=`<tr><td class="kk">Handoff note</td><td>${esc(rec.counselNote)}</td></tr>`;
+  if((rec.raised||[]).length) extra+=`<tr><td class="kk">Reviewer-raised</td><td>${rec.raised.map(r=>esc(typeof r==="string"?r:(r.text||""))).join("<br>")}</td></tr>`;
+  return `<table class="dsheet"><tr><td class="kk">Approver</td><td>${esc(dmName(rec)||"-")}</td></tr>${rows}${extra}</table>
+    <p style="font-size:12px;color:#666;font-family:'Source Sans 3',sans-serif;margin-top:10px">This is the decision-level summary. The exact wording changes (insertions and deletions) are in the tracked-changes <b>Redline + comments</b> Word file. Each line is logged under the approver's name, with time and guardrails version.</p>`;
+}
+
+/* ---------- stage-specific body ---------- */
+function stageBody(rec){
+  const st=rec.stage;
+  if(st==="in-review") return inReviewBody(rec);
+  if(st==="awaiting-exec-decision") return decisionBody(rec);
+  if(st==="redline-in-review") return redlineReviewBody(rec);
+  if(st==="with-counsel") return counselBody(rec);
+  if(st==="ready-to-send") return championBody(rec);
+  if(st==="with-counterparty") return counterpartyBody(rec);
+  if(st==="ready-for-signature") return signatureBody(rec);
+  if(st==="out-for-signature") return outForSignatureBody(rec);
+  if(st==="closed"||st==="dead") return closedBody(rec);
+  return `<div class="card muted small">Nothing for your role to do at this stage.</div>`;
+}
+function actionErr(){ return `<div id="actErr" class="err-line"></div>`; }
+// One directive line per screen: the single next action for whoever is looking, state-aware so it is always
+// accurate. Rendered as a prominent banner above the stage body (lead by the nose).
+function nextStep(rec){
+  // Item 5: perspective-aware. When the next action is the viewer's own, it reads as an imperative; when it
+  // belongs to someone else, it names that person in the third person (not the viewer's to-do).
+  const st=rec.stage, iAmExec=canExec(), iAmLawyer=canLawyer(), iAmChampion=canChampion();
+  const exec=esc((dmName(rec)||"the exec").split(" ")[0]);
+  const champ=esc((rec.routedBy||"the champion").split(" ")[0]);
+  const lastResp=(rec.responses||[]).slice(-1)[0]; const hasDraft=!!(lastResp&&lastResp.doc);
+  if(st==="in-review"){
+    if(!iAmChampion) return `${esc(rec.routedBy||"The champion")} is working this; it moves along here as it's routed, sent, or closed.`;
+    if(rec.awaitingReReview) return hasDraft
+      ? "Ask CAM in your chat to re-review the counterparty's returned draft. The items below fill in, then you can route up."
+      : "No revised draft came back, just their comment. Ask CAM to assess their ask against your guardrails; the items below fill in.";
+    if((rec.lines||[]).length){
+      if(iAmExec) return "Work the flagged items in your CAM chat or below, then approve or route to counsel.";
+      const p=champPath(rec);
+      if(p.kind==="negotiate") return `You can settle these with the counterparty yourself: each is within your guardrails (Standard or Fallback). Agree within those limits and send to the counterparty. Anything you can't settle in-bounds, route up to ${exec}.`;
+      return `The only next step is to route this up to ${exec}: these items are outside what you can agree to on your own. Use "Route up to ${exec}" below.`;
+    }
+    return "Work this in your CAM chat; it moves along here as it is routed, sent, or closed.";
+  }
+  if(st==="awaiting-exec-decision") return (iAmExec||iAmLawyer)
+    ? "Set a call on each line below, then Submit."
+    : `${exec} will decide each line.`;
+  if(st==="redline-in-review"){
+    if(iAmExec){
+      if(rec.pendingRegen) return "Ask CAM to regenerate the redline with your decisions (it attaches automatically), then review it and approve.";
+      if(rec.needsCounsel && !rec.counselActedBy) return "Route to counsel. Approve and send unlock once counsel returns it.";
+      return "Review the updated redline in Reference below, then Approve (or Route to counsel if an item needs it).";
+    }
+    if(iAmLawyer) return `It's with ${exec} for review. You can also send it to the counterparty below (records who approved).`;
+    return `${exec} will review the redline and approve.`;
+  }
+  if(st==="with-counsel") return iAmLawyer
+    ? `Work the items and Submit, then Release back to ${exec} (or send to the counterparty if the client has cleared it).`
+    : `It's with counsel; ${exec==="the exec"?"you":exec} will be notified when it's back${iAmExec?", and you can recall it any time":""}.`;
+  if(st==="ready-to-send"){
+    const refs=rec.refs||{}, pkg=rec.package||{};
+    const sendReady = pkg.counterpartyRedlineRef||pkg.counterpartyRedlineDocx||pkg.messagePackRef||pkg.messagePackDocx||refs.counterpartyRedlineDocx||refs.messagePackDocx||refs.messagePackRef||refs.coverNote||refs.talkingPoints;
+    return iAmChampion
+      ? (sendReady
+          ? "Open the redline and message pack in Reference, then send to the counterparty from your own email."
+          : "Ask CAM to prepare the counterparty-ready redline and message pack, then send from your own email.")
+      : `${champ} will send it to the counterparty.`;
+  }
+  if(st==="with-counterparty") return "When the counterparty replies, log it here.";
+  if(st==="ready-for-signature") return iAmExec
+    ? "Confirm, then mark executed with the final version (record who approved), or mark it signatures in process."
+    : (iAmChampion||iAmLawyer)
+      ? `Attach the final and mark it executed or signatures in process, or send it to ${exec} for sign-off.`
+      : `${exec} will finalize for signature.`;
+  if(st==="out-for-signature") return "Mark it executed once it's fully signed.";
+  return "";
+}
+function nextStepBanner(rec){ const t=nextStep(rec); return t? `<div class="nextstep"><span class="ns-label">Next step</span>${t}</div>` : ""; }
+// Item 31: whoever sends (counsel/exec/champion) gets the messaging pack surfaced. If it's built, point to it;
+// if not, tell them to have CAM prepare it (respecting In-Development gating).
+// Prepare-pack prompt: a ready-to-paste line (with the counterparty named) so the user can have CAM build the
+// counterparty-ready redline + message pack, mirroring the regenerate prompt.
+function preparePackPrompt(rec){ const cp=(rec.brief&&(rec.brief.counterparty||rec.brief.cp))||"the counterparty"; const name=(rec.contract||rec.contract_id||"this contract"); return `CAM, prepare the counterparty-ready redline (internal comments removed) and the message pack (cover note and talking points) for ${name}, addressed to ${cp}, and attach them.`; }
+function preparePackPromptBox(rec){ return `<div style="margin-top:8px"><div style="font-size:12px;color:var(--muted);margin-bottom:3px">Paste this into your CAM chat:</div><div style="display:flex;gap:6px;align-items:flex-start"><textarea readonly rows="3" style="flex:1;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;line-height:1.4;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:#fff;resize:none">${esc(preparePackPrompt(rec))}</textarea><button class="chip" onclick="__copyBox(this)">Copy</button></div></div>`; }
+// Item 6: a ready-to-paste prompt for the "ask CAM to re-review the counterparty's response" step, so the user
+// never has to compose it. Item 7: the comments-only variant tells CAM to check whether the counterparty accepted
+// everything else and, if so, carry those items as accepted (only the open one(s) stay live).
+function reReviewPrompt(rec){
+  const name=(rec.contract||rec.contract_id||"this contract");
+  const cp=(rec.brief&&(rec.brief.counterparty||rec.brief.cp))||"the counterparty";
+  const lastResp=(rec.responses||[]).slice(-1)[0]; const hasDoc=!!(lastResp&&lastResp.doc);
+  const cmt=(lastResp&&lastResp.comments)?String(lastResp.comments):"";
+  return hasDoc
+    ? `CAM, re-review ${cp}'s returned draft for ${name} (${rec.contract_id}) against our guardrails: for each change they made, tell me where it lands (standard / fallback / escalate-only) and what you recommend, then fill in the decision lines for this round.`
+    : `CAM, ${cp} sent comments only, no revised draft, on ${name} (${rec.contract_id})${cmt?`: "${cmt}"`:""}. Assess their ask against our guardrails. Ask me whether they accepted everything else; if they did, mark all other items accepted and leave only the open item(s) for me to decide.`;
+}
+function reReviewPromptBox(rec){ return `<div style="margin-top:8px"><div style="font-size:12px;color:var(--muted);margin-bottom:3px">Paste this into your CAM chat:</div><div style="display:flex;gap:6px;align-items:flex-start"><textarea readonly rows="3" style="flex:1;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;line-height:1.4;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:#fff;resize:none">${esc(reReviewPrompt(rec))}</textarea><button class="chip" onclick="__copyBox(this)">Copy</button></div></div>`; }
+// #167: the champion's single valid next step on an in-review contract, mode + band aware. In Development there is
+// no delegated negotiation - anything flagged goes up. In Live the champion may settle Standard/Fallback items
+// themselves, and only an Escalate-only (or not-yet-assessed) item forces a route-up. Unknown mode defaults to the
+// safe In-Development lane.
+function champMode(rec){ return /live/i.test((rec.brief&&rec.brief.mode)||"") ? "live" : "dev"; }
+function champPath(rec){
+  const lines=rec.lines||[]; if(!lines.length) return {kind:"inbounds"};
+  const bands=lines.map(l=>String((l&&l.band)||"").toLowerCase());
+  // The Escalate-only band's internal VALUE is "redline" (legacy, no data migration); newer data may use
+  // "escalate"/"escalate-only". Treat all of them, plus not-assessed and any blank/unknown band, as "must go up".
+  const hasEscalate=bands.some(x=>!x||x.includes("redline")||x.includes("escalate")||x.includes("not-assessed")||x.includes("not assessed"));
+  if(champMode(rec)==="dev" || hasEscalate) return {kind:"routeup", hasEscalate};
+  return {kind:"negotiate"};
+}
+function negotiatePrompt(rec){ const cp=(rec.brief&&(rec.brief.counterparty||rec.brief.cp))||"the counterparty"; const name=(rec.contract||rec.contract_id||"this contract"); return `CAM, for ${name} (${rec.contract_id}), tell me which flagged items I can settle with ${cp} myself (Standard or Fallback), the exact limit I can agree to on each, and draft counter language for each - and flag anything I must route up instead.`; }
+function negotiatePromptBox(rec){ return `<div style="margin-top:8px"><div style="font-size:12px;color:var(--muted);margin-bottom:3px">Paste this into your CAM chat:</div><div style="display:flex;gap:6px;align-items:flex-start"><textarea readonly rows="3" style="flex:1;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;line-height:1.4;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:#fff;resize:none">${esc(negotiatePrompt(rec))}</textarea><button class="chip" onclick="__copyBox(this)">Copy</button></div></div>`; }
+function pkgHint(rec){
+  const pkg=rec.package||{};
+  const refs=rec.refs||{};
+  const has = pkg.counterpartyRedlineRef||pkg.counterpartyRedlineDocx||pkg.messagePackRef||pkg.messagePackDocx||refs.counterpartyRedlineDocx||refs.messagePackDocx||refs.messagePackRef;
+  return has
+    ? `<div class="hint">To send: open the <b>counterparty-ready redline</b> and <b>message pack</b> in <b>Reference</b> below, then send from your own email. CAM never contacts the counterparty.</div>`
+    : `<div class="hint">Before you send, ask CAM in your chat to prepare the <b>counterparty-ready redline</b> (internal comments removed) and the <b>message pack</b> (cover note + talking points); they'll appear in <b>Reference</b> below. In Development mode, counterparty language comes as an internal draft for counsel or exec to review and approve first.${preparePackPromptBox(rec)}</div>`;
+}
+
+function inReviewBody(rec){
+  if(!canChampion()) return `<div class="card"><div class="sec-title">In review</div><p class="small muted">${esc(rec.routedBy||"The champion")} is reviewing this with CAM. It moves along here as it's routed, sent, or closed.</p></div>`;
+  const canRoute = (rec.lines||[]).length>0;
+  const iAmExec = canExec();
+  const execFirst = esc((dmName(rec)||"the exec").split(" ")[0]);
+  // Item 18: the exec never "routes up to themselves"; they PULL a contract up to their own decision.
+  const upBtn = !canRoute ? "" : (iAmExec
+    ? `<button class="primary" data-act="pullup">Pull up to my decision</button>`
+    : `<button class="primary" data-act="routeup">Route up to ${execFirst}</button>`);
+  // Items 4/5: a counter round that's still awaiting CAM's re-review. Say so plainly; route-up stays hidden
+  // (no lines yet) until CAM fills the re-review in chat.
+  const reReviewPending = rec.awaitingReReview && (rec.roundNum||1)>1;
+  const pendingBanner = reReviewPending
+    ? `<div class="brief" style="background:#f3ecf8;border-color:#ddc9ea"><b>The counterparty's draft is logged and attached.</b> Ask CAM in your chat to re-review it against your guardrails. Once it does, the flagged lines fill in and you can route up what needs ${execFirst}.${reReviewPromptBox(rec)}</div>`
+    : "";
+  // #167: once there are flagged items, a non-exec champion gets ONE clear path (mode + band aware): either settle
+  // in-bounds and send (Live + all Standard/Fallback), or route up (In Development, or an Escalate-only is present).
+  const path = (!iAmExec && canRoute && !reReviewPending) ? champPath(rec) : null;
+  const guidance = !path ? "" : (path.kind==="negotiate"
+    ? `<div class="brief" style="background:#f1faf4;border-color:#bfe0cb"><b>You can settle this yourself.</b> Each flagged item is within your guardrails (Standard or Fallback), so you may agree it with the counterparty directly, within the limit CAM gives you. Ask CAM for the limit and suggested language, agree in-bounds, then <b>Send to counterparty</b>. Anything you can't settle in-bounds, <b>Route up to ${execFirst}</b>.${negotiatePromptBox(rec)}</div>`
+    : `<div class="brief" style="background:#f3ecf8;border-color:#ddc9ea"><b>The only next step is to route this up to ${execFirst}.</b> ${path.hasEscalate?"One or more items are Escalate-only, so they are not yours to settle":"In Development mode, flagged items are not yours to settle"}; ${execFirst} decides. Use <b>Route up to ${execFirst}</b> below.</div>`);
+  const finalBtns = `<span class="filebtn"><button data-act="upload-final-btn">Attach final version</button><input type="file" data-act="upload-final" accept=".docx,.doc,.pdf"></span>
+      <span id="finalDocName" class="small muted"></span>
+      <button data-act="executed">Mark executed</button>`;
+  const actionsHtml = (path && path.kind==="routeup")
+    ? `${upBtn}<button class="warn" data-act="dead">Dead / lost</button>`
+    : (path && path.kind==="negotiate")
+      ? `${upBtn}<button data-act="send">Send to counterparty</button><button class="warn" data-act="dead">Dead / lost</button>`
+      : `${upBtn}<button data-act="send">Send to counterparty</button>${finalBtns}<button class="warn" data-act="dead">Dead / lost</button>`;
+  const intro = path
+    ? (path.kind==="negotiate"
+        ? `CAM has this in review; the clock is running. Settle the flagged items in-bounds and send, or route up what you can't.`
+        : `CAM has this in review; the clock is running. Route it up to ${execFirst} to continue.`)
+    : `CAM has this in review; the clock is running. Work the decision in your CAM chat, or act here: ${canRoute?(iAmExec?`pull it up to your decision, `:`route the flagged items up to ${esc(dmName(rec)||"the exec")}, `):""}send an in-bounds contract to the counterparty for signature, or close it out.`;
+  return `<div class="card">
+    <div class="sec-title">In review</div>
+    ${pendingBanner}${guidance}
+    <p class="small muted">${intro}</p>
+    <div class="row-actions">
+      ${actionsHtml}
+    </div>
+    <div class="hint">${iAmExec?"Pulling it up puts the decision in front of you.":(path&&path.kind==="routeup")?`Routing up notifies ${execFirst}; they take the decision from here.`:`Routing up notifies ${execFirst}.`}${(path&&path.kind==="routeup")?"":" Sending or marking executed keeps the full history on this one record."}</div>
+    ${pkgHint(rec)}${actionErr()}</div>`;
+}
+function decisionBody(rec){
+  // Item 2: counsel is a first-class decider here, same actionable panel as the exec (exec often wants counsel
+  // to look first and recommend). Champion (and view-only roles) see it read-only.
+  const iAmExec = canExec();
+  const iAmCounsel = !iAmExec && canLawyer();
+  const canDecide = iAmExec || iAmCounsel;
+  const execFirst = esc((dmName(rec)||"the exec").split(" ")[0]);
+  if(!canDecide) return `<div class="card"><div class="sec-title">Flagged lines</div>${roLines(rec)}<div class="hint">${esc(dmName(rec)||"The decision-maker")} decides each line.</div></div>`;
+  // Counsel cannot route a line "to counsel" (they are counsel); their options are accept / adjust / concede.
+  const opts = iAmCounsel ? ["accept","adjust","concede"] : ["accept","adjust","counsel","concede"];
+  const lines=(rec.lines||[]).map(l=>{
+    const title = esc(l.title || ("Item "+l.n));
+    const recHtml = l.recommendation ? `<div class="rec">CAM rec: <b>${esc(camRecLabel(l.recommendation))}</b></div>` : "";
+    const detail = suggestionBlock(l)
+      || `<div class="small muted" style="margin-top:5px">Open <b>Redline + comments</b> in Reference below for the full context on this item.</div>`;
+    return `<div class="line"><div class="top"><div><b>${l.n}.</b> ${title} &nbsp;${bandBadge(l.band)}</div>${recHtml}</div>
+      ${detail}
+      <div style="margin-top:7px">
+        ${lineDecSelect(l, opts)}
+        <input class="lineNote" data-line="${l.n}" value="${esc(l.note||"")}" placeholder="your wording / note (optional)" style="width:44%">
+      </div></div>`;
+  }).join("");
+  const noteBlock = iAmCounsel
+    ? `<div class="sec-title">Note for ${execFirst} (optional)</div>
+       <textarea id="counselNote" placeholder="Context for ${execFirst} when this routes back for review."></textarea>`
+    : `<div class="sec-title">Note to counsel (optional)</div>
+       <textarea id="counselNote" placeholder="Context for counsel if any line is routed up. Counsel always receives the whole document."></textarea>`;
+  const submitLabel = iAmCounsel ? `Submit review to ${execFirst}` : "Submit decisions";
+  const hint = iAmCounsel
+    ? `Submitting records your calls and CAM's, then routes this to ${execFirst} for review with a CAM + counsel Decision Sheet. CAM regenerates the redline applying your calls (in your CAM chat). After that you can also send it to the counterparty from the next screen.`
+    : `Submitting records your decisions. Then CAM gives you a copy-paste prompt to run in your CAM chat, which regenerates the redline with your decisions; you review the updated redline before it routes on.`;
+  return `<div class="card">
+    <div class="sec-title">Decide each line</div>${lines||"<span class='muted small'>none</span>"}
+    ${noteBlock}
+    <div class="sec-title">Raise anything CAM didn't flag (optional)</div>
+    <input id="raised" placeholder="e.g. insurance clause names the wrong entity" style="width:100%">
+    <div class="hint">${hint}</div>
+    <div class="row-actions"><button class="primary" data-act="submit">${submitLabel}</button></div>
+    ${actionErr()}</div>`;
+}
+function roLines(rec){
+  return (rec.lines||[]).map(l=>`<div class="line"><div class="top"><div><b>${l.n}.</b> ${esc(l.title||("Item "+l.n))} ${bandBadge(l.band)}</div>${l.recommendation?`<div class="rec">CAM rec: <b>${esc(camRecLabel(l.recommendation))}</b></div>`:""}</div>${suggestionBlock(l)}${l.decision?`<div class="small" style="margin-top:5px">decided: <b>${esc(DEC_LABELS[l.decision]||l.decision)}</b>${l.note?` - ${esc(l.note)}`:""}</div>`:""}</div>`).join("")||"<span class='muted small'>none</span>";
+}
+// A ready-to-paste chat prompt so the exec can tell CAM to regenerate the redline with their decisions.
+function regenPrompt(rec){ const name=(rec.contract||rec.contract_id||"this contract"); return `CAM, regenerate the redline for ${name} (${rec.contract_id}) applying my Decision Sheet decisions: keep each accepted edit, use my exact wording on every adjusted item, and revert anything I conceded to the counterparty's original. Then attach the updated redline (and What Changed), and confirm the adjusted text actually changed.`; }
+function regenPromptBox(rec){ return `<div style="margin-top:8px"><div style="font-size:12px;color:var(--muted);margin-bottom:3px">Paste this into your CAM chat:</div><div style="display:flex;gap:6px;align-items:flex-start"><textarea readonly rows="3" style="flex:1;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;line-height:1.4;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:#fff;resize:none">${esc(regenPrompt(rec))}</textarea><button class="chip" onclick="__copyBox(this)">Copy</button></div></div>`; }
+window.__copyBox=(btn)=>{ const ta=btn.parentElement.querySelector('textarea'); if(!ta) return; ta.select(); let ok=false; try{ ok=document.execCommand('copy'); }catch(e){} try{ if(navigator.clipboard){ navigator.clipboard.writeText(ta.value); ok=true; } }catch(e){} flash(ok?"Prompt copied - paste it into your CAM chat.":"Select the text above and copy it."); };
+// F3c: after a person uploads their own edited redline (any role), the record is awaitingReReview. A ready-to-paste
+// prompt tells CAM to re-read the uploaded redline against the guardrails and report where each issue now stands.
+function reanalyzePrompt(rec){ const name=(rec.contract||rec.contract_id||"this contract"); return `CAM, re-analyze the uploaded redline for ${name} (${rec.contract_id}) against our guardrails: for each identified issue, tell me what changed from the last version and where it now stands (accept / adjust / counsel / concede), then submit that re-analysis so the Decision Sheet reflects the uploaded version.`; }
+function reanalyzePromptBox(rec){ return `<div style="margin-top:8px"><div style="font-size:12px;color:var(--muted);margin-bottom:3px">Paste this into your CAM chat:</div><div style="display:flex;gap:6px;align-items:flex-start"><textarea readonly rows="3" style="flex:1;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;line-height:1.4;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:#fff;resize:none">${esc(reanalyzePrompt(rec))}</textarea><button class="chip" onclick="__copyBox(this)">Copy</button></div></div>`; }
+function reanalyzeBanner(rec){ return rec.awaitingReReview ? `<div class="brief" style="background:#eef0fb;border-color:#d3d6ee;margin-bottom:10px"><b>A redline was uploaded. CAM can re-analyze it.</b> Ask CAM in your chat to re-read the uploaded redline against your guardrails and report what changed and where each identified issue now stands. The flagged lines below then reflect the uploaded version.${reanalyzePromptBox(rec)}</div>` : ""; }
+// Item: warn before routing on a redline that hasn't been regenerated with the exec's decisions.
+function confirmRegen(rec, actionLabel){
+  return new Promise((resolve)=>{
+    const ov=document.createElement("div"); ov.style.cssText="position:fixed;inset:0;background:rgba(39,36,97,.20);display:flex;align-items:center;justify-content:center;z-index:60;";
+    ov.innerHTML=`<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px;max-width:540px;width:92%;box-shadow:0 10px 34px rgba(39,36,97,.18)">
+      <div style="color:var(--indigo);font-weight:700;font-size:15px;margin-bottom:6px">The redline isn't regenerated yet</div>
+      <div class="small muted" style="margin-bottom:2px">Your decisions are recorded, but CAM hasn't rebuilt the redline to reflect them, so whoever gets it next would open your <b>previous</b> redline. Regenerate first (recommended): ask CAM in your chat, then re-attach.</div>
+      ${regenPromptBox(rec)}
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button id="_rgc" class="primary">I'll regenerate first</button><button id="_rgo" class="warn">${esc(actionLabel)} anyway</button></div></div>`;
+    document.body.appendChild(ov);
+    const done=(v)=>{ ov.remove(); resolve(v); };
+    ov.querySelector("#_rgc").onclick=()=>done(false);
+    ov.querySelector("#_rgo").onclick=()=>done(true);
+    ov.addEventListener("click",(e)=>{ if(e.target===ov) done(false); });
+  });
+}
+function redlineReviewBody(rec){
+  const mine=canExec();
+  const needCounsel = rec.needsCounsel && !rec.counselActedBy; // item 5: route to counsel is the only next step
+  const pkg=rec.package||{}; const pkgAttached=!!(pkg.counterpartyRedlineRef||pkg.counterpartyRedlineDocx||pkg.messagePackRef||pkg.messagePackDocx);
+  // Item 1: if the regenerated redline hasn't been built+attached yet, say so honestly. The dashboard can't
+  // rebuild the Word file; that happens when CAM regenerates in chat and attaches it (which clears pendingRegen).
+  const regenBanner = rec.pendingRegen
+    ? `<div class="brief" style="background:#fbf3e2;border-color:#ecdca8;margin-bottom:10px"><b>Your decisions are recorded. Next, CAM regenerates the redline with them.</b> The redline in Reference below does not yet reflect these decisions. Ask CAM in your chat to <b>regenerate the redline applying your decisions</b> (accept / your exact adjust wording / concede). CAM rebuilds it and attaches it here automatically; you do not upload anything. (Only if CAM tells you its upload was blocked, use <b>Attach CAM's documents</b> in Reference below.) Review the updated redline before you route on.${regenPromptBox(rec)}</div>`
+    : "";
+  const note=`<div class="card"><div class="sec-title">Your decisions are recorded</div>
+    ${regenBanner}${reanalyzeBanner(rec)}
+    <p class="small muted" style="margin-bottom:10px">${rec.pendingRegen?`Once CAM regenerates and attaches the updated redline, open <b>Redline + comments</b> in Reference to review it.`:`Open <b>Redline + comments</b> in Reference to review the updated redline${(rec.raised||[]).length?" (including the "+rec.raised.length+" item(s) you raised)":""}, then choose below. To change a call, use <b>Revise decisions</b>; for wording changes, tell CAM in your chat.${(!needCounsel && pkgAttached)?" Preview the <b>Counterparty-ready redline</b> and <b>Message pack</b> in Reference before you approve.":""} Nothing reaches the counterparty until you send it.`}</p>`;
+  if(!mine){
+    // Item 2: counsel isn't a dead end here. It's routed to the client (exec) for review; counsel can also send
+    // to the counterparty directly (records who approved) if the client has cleared it.
+    if(canLawyer()){
+      const execFirst=esc((dmName(rec)||"the exec").split(" ")[0]);
+      return note+`
+        <div class="brief" style="background:#f1faf4;border-color:#bfe0cb"><b>This is with ${execFirst} for review</b> (routed to the client with your recommendations). You can also send it to the counterparty yourself, which records who approved.</div>
+        <div class="row-actions">
+          <button class="primary" data-act="send">Send to counterparty</button>
+          <button class="warn" data-act="dead">Dead / lost</button>
+        </div>${pkgHint(rec)}${actionErr()}</div>`;
+    }
+    return note+`<div class="hint">Waiting on ${esc(dmName(rec)||"the decision-maker")} to approve.</div></div>`;
+  }
+  if(needCounsel) return note+`
+    <div class="brief" style="background:#f3ecf8;border-color:#ddc9ea"><b>You routed one or more items to counsel.</b> Route to counsel is the only next step; approve and send unlock once counsel returns it.</div>
+    <div class="row-actions">
+      <button class="primary" data-act="counsel">Route to counsel</button>
+      <button data-act="reopen">Revise decisions</button>
+      <button class="warn" data-act="dead">Dead / lost</button>
+    </div>${actionErr()}</div>`;
+  return note+`
+    <div class="row-actions">
+      <button class="primary" data-act="approve">Approve → champion</button>
+      <button data-act="counsel">Route to counsel</button>
+      <button data-act="reopen">Revise decisions</button>
+      <button data-act="send">Send to counterparty</button>
+      <button class="warn" data-act="dead">Dead / lost</button>
+    </div>
+    <div class="hint">Routing to counsel notifies all your counsel (any can act; you can recall). It never gates your approval. Revise decisions takes you back to the Decision Sheet.</div>
+    ${pkgHint(rec)}${actionErr()}</div>`;
+}
+function counselBody(rec){
+  if(canLawyer()){
+    // F3b: counsel gets the same Decision Sheet the exec has - act on each item (accept / adjust / concede),
+    // not only "upload your own redline." Submitting calls counsel_decisions; CAM then regenerates counsel's
+    // redline. Counsel can still upload their own edit (the button by the documents) and always releases at the end.
+    const execFirst=esc((dmName(rec)||"exec").split(" ")[0]);
+    const dlines=(rec.lines||[]).map(l=>{
+      const title=esc(l.title||("Item "+l.n));
+      const recHtml=l.recommendation?`<div class="rec">CAM rec: <b>${esc(camRecLabel(l.recommendation))}</b></div>`:"";
+      const detail=suggestionBlock(l);
+      return `<div class="line"><div class="top"><div><b>${l.n}.</b> ${title} &nbsp;${bandBadge(l.band)}</div>${recHtml}</div>${detail}
+        <div style="margin-top:7px">
+          ${lineDecSelect(l, ["accept","adjust","concede"])}
+          <input class="lineNote" data-line="${l.n}" value="${esc(l.note||"")}" placeholder="your wording / note (optional)" style="width:44%">
+        </div></div>`;
+    }).join("");
+    return `<div class="card">
+      <div class="sec-title">With counsel - your review</div>
+      <p class="small muted">You (and any other counsel on this client) can act; whoever acts first resolves it. You always have the whole document. Advisory: you never gate the exec's approval.</p>
+      ${(!rec.handoff && rec.counselNote)?`<div class="brief"><b>Note from the exec:</b> ${esc(rec.counselNote)}</div>`:""}
+      ${reanalyzeBanner(rec)}
+      ${(rec.lines||[]).length?`<div class="sec-title">Act on the items</div>${dlines}
+      <div class="hint">Record a disposition per item (accept / adjust / concede) and submit; CAM then gives you a copy-paste prompt to regenerate counsel's redline from your calls. You can also upload your own edited redline (the button by the documents in Reference below). Then release it back.</div>
+      <div class="row-actions"><button class="primary" data-act="counsel-submit">Submit counsel decisions</button></div>`:""}
+      ${(rec.pendingRegen&&rec.counselTouched)?`<div class="brief" style="background:#fbf3e2;border-color:#ecdca8"><b>Your calls are recorded. Next, regenerate counsel's redline with them.</b> Paste the prompt below into your CAM chat; CAM rebuilds the redline and attaches it in Reference. Review it there, then release it back to ${execFirst}.${regenPromptBox(rec)}</div>`:""}
+      <div class="sec-title">Return it</div>
+      <div class="row-actions">
+        <button class="primary" data-act="release">Release back to ${esc((dmName(rec)||"exec").split(" ")[0])}</button>
+        <button data-act="send">Send to counterparty</button>
+        <button data-act="signoff">Send to ${esc((dmName(rec)||"exec").split(" ")[0])} for sign-off</button>
+      </div>${pkgHint(rec)}${actionErr()}</div>`;
+  }
+  return `<div class="card"><div class="sec-title">With counsel</div>
+    <p class="small muted">Routed to your counsel; either can act. You'll be notified when it's back.</p>
+    <div class="row-actions">${canExec()?`<button data-act="recall">Recall from counsel</button>`:""}</div>
+    <div class="hint">Routing to counsel is an optional quality check; it never gates your approval${canExec()?", and you can recall it any time":""}.</div>${actionErr()}</div>`;
+}
+function championBody(rec){
+  const canSend = canChampion();
+  const pkg = rec.package || {};
+  const cp = esc((rec.brief && rec.brief.cp) || "the counterparty");
+  // Item 8: only claim the pack is ready if it's actually attached. Otherwise tell them how to get it, don't
+  // promise "open them above" when there's nothing above to open.
+  const refs = rec.refs || {};
+  const hasPkg = pkg.counterpartyRedlineRef || pkg.counterpartyRedlineDocx || pkg.messagePackRef || pkg.messagePackDocx || refs.counterpartyRedlineDocx || refs.messagePackDocx || refs.messagePackRef;
+  const hasPieces = refs.coverNote || refs.talkingPoints; // cover note / talking points attached separately
+  const lead = hasPkg
+    ? `CAM has the <b>counterparty-ready redline</b> (internal comments removed) and a <b>message pack</b> (cover note + talking points) ready for ${cp}. Open them in <b>Reference</b> below, then send from your own email. A matching content-free nudge also lands in your inbox. CAM never contacts the counterparty.`
+    : hasPieces
+      ? `This is approved and ready to send to ${cp}. Your <b>cover note</b> and <b>talking points</b> are attached in <b>Reference</b> below, along with the current redline. The <b>counterparty-ready redline</b> (internal comments removed) isn't built yet: ask CAM in your chat to prepare it. Send from your own email; CAM never contacts the counterparty.`
+      : `This is approved and ready to send to ${cp}. The <b>counterparty-ready redline</b> and <b>message pack</b> aren't attached yet: ask CAM in your chat to prepare them and they'll appear in <b>Reference</b> below. In Development mode, counterparty language comes as an internal draft for counsel or exec to review and approve first. Send from your own email; CAM never contacts the counterparty.`;
+  return `<div class="card">
+    <div class="sec-title">Approved - ready to send</div>
+    <p class="small muted">${lead}</p>
+    ${!hasPkg?preparePackPromptBox(rec):""}
+    ${canSend?`<div class="row-actions">
+      <button class="primary" data-act="send">I've sent it - mark "with counterparty"</button>
+      <button class="warn" data-act="dead">Dead / lost</button></div>`:`<div class="hint">The champion (${esc(rec.routedBy||"who routed it")}) sends this from their inbox.</div>`}
+    ${actionErr()}</div>`;
+}
+function signatureBody(rec){
+  const open = rec.status!=="closed" && rec.status!=="dead";
+  if(!open) return closedBody(rec);
+  const canAct = canChampion() || canLawyer();
+  const execFirst = esc((dmName(rec)||"exec").split(" ")[0]);
+  if(!canAct) return `<div class="card"><div class="sec-title">Ready for signature</div><p class="small">The counterparty accepted. ${esc(dmName(rec)||"The exec")} finalizes for signature.</p></div>`;
+  return `<div class="card">
+    <div class="sec-title">Ready for signature</div>
+    <p class="small">The counterparty accepted our terms. Attach the final executed version and mark it executed (record who approved), or send it back to ${execFirst} for confirmation first.</p>
+    <div class="row-actions" style="margin-bottom:6px">
+      <span class="filebtn"><button data-act="upload-final-btn">📎 Attach the final version</button><input type="file" data-act="upload-final" accept=".docx,.doc,.pdf"></span>
+      <span id="finalDocName" class="small muted"></span>
+    </div>
+    <div class="row-actions">
+      <button class="primary" data-act="executed">Record approver + mark executed</button>
+      ${(canExec()||canLawyer())?`<button data-act="sigs">Approved - signatures in process</button>`:""}
+      ${!canExec()?`<button data-act="signoff">Send to ${execFirst} for sign-off</button>`:""}
+      <button class="warn" data-act="dead">Dead / lost</button>
+    </div>
+    <div class="hint">Use <b>signatures in process</b> once the final is approved and out for signature; <b>mark executed</b> once it's signed (that needs the final version, so CAM logs where it landed and who approved it).${canExec()?"":` You can also send it to ${execFirst} for sign-off first.`}</div>
+    ${actionErr()}</div>`;
+}
+function outForSignatureBody(rec){
+  // Item 10b: the state between agreed terms and fully executed. Anyone can mark executed once signed.
+  const open = rec.status!=="closed" && rec.status!=="dead";
+  if(!open) return closedBody(rec);
+  const approver = rec.approvedBy && rec.approvedBy.name ? esc(rec.approvedBy.name) : null;
+  return `<div class="card">
+    <div class="sec-title">Out for signature</div>
+    <p class="small">The final version is approved and out for signature${approver?` (approved by <b>${approver}</b>)`:""}. Sent ${sentAgo(rec.timeInStageMs)}. Mark it executed once it's fully signed.</p>
+    <div class="row-actions" style="margin-bottom:6px">
+      <span class="filebtn"><button data-act="upload-final-btn">📎 Attach the signed version</button><input type="file" data-act="upload-final" accept=".docx,.doc,.pdf"></span>
+      <span id="finalDocName" class="small muted"></span>
+    </div>
+    <div class="row-actions">
+      <button class="primary" data-act="executed">Mark executed / closed</button>
+      <button class="warn" data-act="dead">Dead / lost</button>
+    </div>
+    <div class="hint">Marking executed requires the signed version, so CAM logs where it landed.</div>
+    ${actionErr()}</div>`;
+}
+function counterpartyBody(rec){
+  const open = rec.status!=="closed" && rec.status!=="dead";
+  if(!open) return closedBody(rec);
+  // Item 9: any role can log a counterparty response (not champion-only). The form renders for everyone viewing.
+  return `<div class="card">
+    <div class="sec-title">With the counterparty - log what came back</div>
+    <p class="small muted">Sent ${sentAgo(rec.timeInStageMs)}, round ${rec.roundNum||1}. The clock is on the counterparty. When you log their response, it starts the next round on this same contract (the history and timers carry over).</p>
+    <div class="row-actions" style="margin-bottom:6px">
+      <span class="filebtn"><button data-act="upload-response-btn">📎 Attach their document</button><input type="file" data-act="upload-response" accept=".docx,.doc,.pdf"></span>
+      <span id="respDocName" class="small muted"></span>
+    </div>
+    <textarea id="respComments" placeholder="Comments on what they said or changed (e.g. they accept all our changes - ready to sign)…"></textarea>
+    <div class="row-actions">
+      <button class="primary" data-act="resp-acc">Log: accepted our changes</button>
+      <button data-act="resp-ctr">Log: countered / comments</button>
+    </div>
+    <div class="sec-title">Close it out (once it's final or dead)</div>
+    <div class="row-actions">
+      <span class="filebtn"><button data-act="upload-final-btn">📎 Drop in the final version</button><input type="file" data-act="upload-final" accept=".docx,.doc,.pdf"></span>
+      <span id="finalDocName" class="small muted"></span>
+      <button class="primary" data-act="executed">Mark executed / closed</button>
+      <button class="warn" data-act="dead">Dead / lost</button>
+    </div>
+    <div class="hint">Use these only when the deal is done: once it's fully signed, attach the final version and Mark executed; if it fell through, mark it Dead / lost. Marking executed needs the final version so CAM logs where it landed.</div>
+    ${actionErr()}</div>`;
+}
+function closedBody(rec){
+  const dead=rec.status==="dead"||rec.outcome==="dead";
+  return `<div class="card"><div class="sec-title">${dead?"Dead / lost":"Executed / closed"}</div>
+    <p class="small">${esc(rec.contract)} is ${dead?"marked dead / lost":"executed and closed"}. Total in process: <b>${fmtSpan(rec.totalMs!=null?rec.totalMs:(rec.createdTs?Date.now()-rec.createdTs:null))}</b> across <b>${rec.roundNum||1} round${(rec.roundNum||1)>1?"s":""}</b>.
+    ${rec.finalRef?` Final version on file.`:(dead?" Last exchanged version retained.":"")}</p>
+    <div class="sec-title">Recent activity</div>${auditHtml(rec)}</div>`;
+}
+function auditHtml(rec){
+  return (rec.audit||[]).slice(-8).map(a=>`<div class="aud">${fmtDate(a.ts)} · ${esc(a.role||"")} · <b>${esc(a.action)}</b>${a.detail&&a.detail.to?` → ${esc(a.detail.to)}`:""}${a.detail&&a.detail.reason?` (${esc(a.detail.reason)})`:""}</div>`).join("")||"<span class='muted small'>none</span>";
+}
+
+/* ---------- modals ---------- */
+function askInline(label, opts){
+  opts=opts||{};
+  return new Promise((resolve)=>{
+    const ov=document.createElement("div");
+    ov.style.cssText="position:fixed;inset:0;background:rgba(39,36,97,.20);display:flex;align-items:center;justify-content:center;z-index:60;";
+    ov.innerHTML=`<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;max-width:460px;width:90%;box-shadow:0 10px 34px rgba(39,36,97,.18)">
+      <div style="color:var(--indigo);font-weight:700;font-size:15px;margin-bottom:8px">${esc(label)}</div>
+      ${opts.textarea?`<textarea id="_ai" placeholder="${esc(opts.placeholder||"")}" style="min-height:70px">`+`</textarea>`:`<input id="_ai" placeholder="${esc(opts.placeholder||"")}" style="width:100%;margin-bottom:10px">`}
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
+        <button id="_aic">Cancel</button><button id="_aio" class="primary">${esc(opts.ok||"OK")}</button></div></div>`;
+    document.body.appendChild(ov);
+    const inp=ov.querySelector("#_ai"); setTimeout(()=>inp.focus(),0);
+    const done=(v)=>{ ov.remove(); resolve(v); };
+    ov.querySelector("#_aic").onclick=()=>done(null);
+    ov.querySelector("#_aio").onclick=()=>{ const v=inp.value.trim(); if(opts.required&&!v){ inp.style.borderColor="var(--red)"; inp.focus(); return; } done(v); };
+    ov.addEventListener("click",(e)=>{ if(e.target===ov) done(null); });
+  });
+}
+function askSelect(label, options, okLabel){
+  return new Promise((resolve)=>{
+    const ov=document.createElement("div");
+    ov.style.cssText="position:fixed;inset:0;background:rgba(39,36,97,.20);display:flex;align-items:center;justify-content:center;z-index:60;";
+    const opts=options.map(o=>`<option value="${esc(o)}">${esc(o)}</option>`).join("");
+    ov.innerHTML=`<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;max-width:440px;width:90%;box-shadow:0 10px 34px rgba(39,36,97,.18)">
+      <div style="color:var(--indigo);font-weight:700;font-size:15px;margin-bottom:8px">${esc(label)}</div>
+      <select id="_as" style="width:100%;margin-bottom:10px">${opts}</select>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button id="_asc">Cancel</button><button id="_aso" class="primary">${esc(okLabel||"OK")}</button></div></div>`;
+    document.body.appendChild(ov);
+    const done=(v)=>{ ov.remove(); resolve(v); };
+    ov.querySelector("#_asc").onclick=()=>done(null);
+    ov.querySelector("#_aso").onclick=()=>done(ov.querySelector("#_as").value);
+    ov.addEventListener("click",(e)=>{ if(e.target===ov) done(null); });
+  });
+}
+// Item 10 fallback: when CAM's own sandbox upload can't reach the store (egress allowlist), CAM builds the
+// files and the user attaches them here. The browser HAS the network access the sandbox lacks; it put_documents
+// each file and threads the ids via attach_refs, so the redline lands on the record and route-up unlocks.
+// Item 3: upload a File without stuffing its base64 into a tool-call argument (which 400s past the MCP input
+// size ceiling on a big redline). Mint a signed upload URL and POST the raw bytes straight to the worker - the
+// browser can reach it. Falls back to inline base64 if the direct POST is blocked (CORS/CSP).
+function readBlobB64(file){ return new Promise((resolve,reject)=>{ const rd=new FileReader(); rd.onload=()=>{ const s=String(rd.result||""); resolve(s.includes(",")?s.split(",")[1]:s); }; rd.onerror=()=>reject(new Error("Couldn't read the file. If it's in a cloud drive, open it once so it downloads, then retry.")); rd.readAsDataURL(file); }); }
+async function putFile(cid, kind, file){
+  const filename=file.name, mime=file.type||"application/octet-stream";
+  try{
+    const mint=await call("put_document",{client:CLIENT,contract_id:cid,kind,filename,mime,upload:true});
+    if(mint && mint.upload_url && mint.item_id){
+      let _uu; try{ _uu=new URL(mint.upload_url); }catch(_e){ _uu=null; }
+      if(!_uu || _uu.protocol!=="https:" || _uu.host!=="cam-service.advospro.workers.dev"){ flash("Upload refused: the upload address was not the CAM Service."); return; }
+      const res=await fetch(mint.upload_url,{method:"POST",headers:{"Content-Type":"application/octet-stream"},body:file});
+      if(res && res.ok) return mint.item_id;
+    }
+  }catch(e){ /* fall through to inline base64 */ }
+  const b64=await readBlobB64(file);
+  const put=await call("put_document",{client:CLIENT,contract_id:cid,kind,filename,content_base64:b64,mime});
+  return put.item_id;
+}
+function attachDocsPanel(cid){
+  return new Promise((resolve)=>{
+    const ov=document.createElement("div");
+    ov.style.cssText="position:fixed;inset:0;background:rgba(39,36,97,.20);display:flex;align-items:center;justify-content:center;z-index:60;";
+    const row=(id,label,req,accept)=>`<label style="display:block;margin:8px 0 2px;font-size:13px;color:var(--ink)">${label}${req?' <span style="color:var(--red)">*</span>':''}</label><input type="file" id="${id}" accept="${accept}" style="width:100%">`;
+    ov.innerHTML=`<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px;max-width:520px;width:92%;box-shadow:0 10px 34px rgba(39,36,97,.18)">
+      <div style="color:var(--indigo);font-weight:700;font-size:15px;margin-bottom:4px">Attach CAM's documents</div>
+      <div class="small muted" style="margin-bottom:6px">Pick the files CAM built for this contract (in your CAM folder). Your browser uploads them to CAM's store and threads them onto the record, so the redline is attached and you can route up. Only the redline is required.</div>
+      ${row("_adRl","Redline (Word .docx)",true,".docx,.doc")}
+      ${row("_adRv","Redline preview (.html) - RECOMMENDED; without it the redline is download-only, no inline view",false,".html,.htm")}
+      ${row("_adDs","Decision Sheet (Word .docx)",false,".docx,.doc")}
+      ${row("_adWc","What Changed (Word .docx)",false,".docx,.doc")}
+      <div id="_adMsg" class="small muted" style="margin-top:8px;min-height:16px"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button id="_adc">Cancel</button><button id="_ado" class="primary">Attach &amp; thread</button></div></div>`;
+    document.body.appendChild(ov);
+    const msg=(m)=>{ const e=ov.querySelector("#_adMsg"); if(e) e.textContent=m||""; };
+    const close=(v)=>{ ov.remove(); resolve(v); };
+    ov.querySelector("#_adc").onclick=()=>close(false);
+    ov.addEventListener("click",(e)=>{ if(e.target===ov) close(false); });
+    ov.querySelector("#_ado").onclick=async()=>{
+      try{
+        const rlInput=ov.querySelector("#_adRl");
+        if(!(rlInput.files&&rlInput.files[0])){ msg("The redline (.docx) is required."); return; }
+        const specs=[["_adRl","redline-docx","redlineDocx"],["_adRv","redline-view","redline"],["_adDs","decision-sheet","decisionSheet"],["_adWc","whatchanged-docx","whatChangedDocx"]];
+        const refs={};
+        for(const [id,kind,refkey] of specs){
+          const inp=ov.querySelector("#"+id);
+          if(!(inp.files&&inp.files[0])) continue;
+          const file=inp.files[0];
+          msg("Uploading "+file.name+"…");
+          refs[refkey]=await putFile(cid, kind, file);
+        }
+        msg("Attaching to the record…");
+        await call("attach_refs",{client:CLIENT,contract_id:cid,refs});
+        close(true);
+      }catch(e){ msg(e.message); }
+    };
+  });
+}
+function infoModal(title, html){
+  const ov=document.createElement("div");
+  ov.style.cssText="position:fixed;inset:0;background:rgba(39,36,97,.20);display:flex;align-items:center;justify-content:center;z-index:60;";
+  ov.innerHTML=`<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px;max-width:480px;width:90%;box-shadow:0 10px 34px rgba(39,36,97,.18)">
+    <div style="color:var(--indigo);font-weight:700;font-size:15px;margin-bottom:8px;font-family:'Source Serif 4',Georgia,serif">${esc(title)}</div>
+    <div class="small" style="line-height:1.5">${html}</div>
+    <div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="primary" id="_ic">Got it</button></div></div>`;
+  document.body.appendChild(ov);
+  const done=()=>ov.remove();
+  ov.querySelector("#_ic").onclick=done; ov.addEventListener("click",(e)=>{ if(e.target===ov) done(); });
+}
+function readFile(input){
+  return new Promise((resolve,reject)=>{
+    const f=input.files&&input.files[0]; if(!f){ resolve(null); return; }
+    const rd=new FileReader();
+    rd.onload=()=>{ const s=String(rd.result||""); const b64=s.includes(",")?s.split(",")[1]:s; resolve({filename:f.name, mime:f.type||"application/octet-stream", base64:b64}); };
+    rd.onerror=()=>reject(new Error("Couldn't read the file. If it lives in a cloud drive (ShareFile, OneDrive, iCloud), it may not be downloaded to this computer yet: open it once so it downloads, then try the upload again.")); rd.readAsDataURL(f);
+  });
+}
+// Item 20: uploads of a big .docx take a few seconds server-side; show a size-aware "working" line
+// (with the file name + approx KB) so it never looks stuck, and re-enable the trigger button after.
+function upMsg(f, verb){ const kb=Math.max(1,Math.round((f.base64.length*3/4)/1024)); return `${verb} ${f.filename} (${kb} KB)… large files can take a few seconds.`; }
+
+/* ---------- wiring ---------- */
+function wireDetail(rec){
+  const err=(m)=> { const el=$("actErr"); if(el) el.textContent=m||""; };
+  // Item 7: a brand-new worker tool (pull_up / reopen_decisions) throws "not available on this connector" until
+  // the connector is refreshed and the dashboard re-created. Turn that raw error into a plain next step.
+  const friendlyErr = (m)=>{ const s=String(m||""); return /not available on this connector|blocked by your organization|Unknown (routing|document) tool/i.test(s)
+    ? "This action needs an updated CAM connection. Refresh the Cam-License connector (toggle it off and on in connector settings), then ask CAM to reopen your CAM Dashboard, and try again."
+    : s; };
+  const run = async (fn, opts)=>{ err("");
+    try{
+      const res=await fn(); const it = res && res.item;
+      flash((opts&&opts.msg) || "Saved.");
+      if(it && it.contract_id){
+        // Stay on this contract and show its NEW state (new stage + next step) so the change is visible,
+        // instead of bouncing to the queue where nothing looks different. Reusing the returned record also
+        // sidesteps read-after-write lag - we don't re-fetch what we just changed.
+        selected=it.contract_id; _freshRec=it; _freshCur=(res.currentRedline!==undefined)?res.currentRedline:null;
+        await renderDetail();
+      } else { await loadQueue(); }
+    }catch(e){ err(friendlyErr(e.message)); }
+  };
+  const cid=rec.contract_id;
+
+  document.querySelectorAll("[data-doc]").forEach(b=> b.onclick=()=> showDoc(b.getAttribute("data-doc"), rec, false));
+
+  // staged file names for response/final
+  let respDoc=null, finalDoc=null;
+  const respInput=document.querySelector('[data-act="upload-response"]');
+  if(respInput) respInput.onchange=async()=>{ try{ const file=respInput.files&&respInput.files[0]; if(!file){ err(""); return; } err("Uploading "+file.name+"…"); respDoc=await putFile(cid,"counterparty-response",file); $("respDocName").textContent="✓ "+file.name; err(""); }catch(e){ err(e.message); } };
+  const finalInput=document.querySelector('[data-act="upload-final"]');
+  if(finalInput) finalInput.onchange=async()=>{ try{ const file=finalInput.files&&finalInput.files[0]; if(!file){ err(""); return; } err("Uploading "+file.name+"…"); finalDoc=await putFile(cid,"final",file); $("finalDocName").textContent="✓ "+file.name; err(""); }catch(e){ err(e.message); } };
+  const redInput=document.querySelector('[data-act="upload-redline"]');
+  if(redInput) redInput.onchange=async()=>{ try{ const file=redInput.files&&redInput.files[0]; if(!file){ err(""); return; } err("Uploading "+file.name+"…"); const id=await putFile(cid,"redline-edit",file); err("Saving your redline as the current version…"); await call("submit_redline_edit",{client:CLIENT,contract_id:cid,redline_ref:id,note:"uploaded from dashboard"}); flash("Your redline version was saved."); await loadQueue(); }catch(e){ err(e.message); } };
+
+  let _busy=false;
+  // Actions that change the record: guarded against a double-click while the call is in flight, and the
+  // button shows "Working…" so a non-expert user sees something is happening and never submits twice.
+  const GUARD=new Set(["submit","counsel-submit","approve","pullup","reopen","counsel","release","recall","send","sigs","resp-acc","resp-ctr","executed","signoff","dead","routeup","reassign"]);
+  document.querySelectorAll("[data-act]").forEach(btn=>{
+    const act=btn.getAttribute("data-act");
+    if(["upload-redline","upload-response","upload-final"].includes(act)) return; // handled above
+    btn.onclick=async()=>{
+      if(act==="upload-redline-btn"||act==="upload-response-btn"||act==="upload-final-btn"){ const inp=btn.parentElement.querySelector('input[type=file]'); if(inp) inp.click(); return; }
+      if(_busy) return; // one action at a time: prevents a double-submit while a call is in flight
+      const go=async()=>{
+      if(act==="attachdocs"){ const ok=await attachDocsPanel(cid); if(ok){ flash("CAM's documents are attached."); await loadQueue(); } return; }
+      if(act==="submit"){
+        // Every line must have an explicit call at the decision stage (a "choose a call" placeholder is not one).
+        const miss=[...document.querySelectorAll(".lineDec")].filter(s=>!s.value).map(s=>s.getAttribute("data-line"));
+        if(miss.length){ err("Set a call on line "+miss.join(", ")+" before submitting."); return; }
+        return run(async()=>{
+          const decisions={}; document.querySelectorAll(".lineDec").forEach(s=>{ const n=+s.getAttribute("data-line"); const note=(document.querySelector(`.lineNote[data-line="${n}"]`)||{}).value||""; decisions[n]={decision:s.value, note}; });
+          const raisedV=($("raised")&&$("raised").value||"").trim(); const raised=raisedV?[{text:raisedV}]:[];
+          return call("submit_decisions",{client:CLIENT,contract_id:cid,decisions,counsel_note:($("counselNote")&&$("counselNote").value)||"",raised});
+        }, {msg:"Decisions recorded. CAM has moved this to the next step below."});
+      }
+      if(act==="counsel-submit"){
+        // Counsel may resolve a SUBSET; skip any line left on the placeholder, but require at least one call.
+        const decisions={}; document.querySelectorAll(".lineDec").forEach(s=>{ if(!s.value) return; const n=+s.getAttribute("data-line"); const note=(document.querySelector(`.lineNote[data-line="${n}"]`)||{}).value||""; decisions[n]={decision:s.value, note}; });
+        if(!Object.keys(decisions).length){ err("Set a call on at least one item, or use Release with a note."); return; }
+        return run(()=> call("counsel_decisions",{client:CLIENT,contract_id:cid,decisions}), {msg:"Your calls are recorded. See the updated status below."});
+      }
+      if(act==="reassign"){ let champs=[]; try{ champs=((await call("list_champions",{client:CLIENT})).champions||[]).map(c=>c.name); }catch(e){ err(e.message); return; } if(!champs.length){ err("No champions are configured for this client."); return; } const pick=await askSelect("Assign this contract to which champion?", champs, "Assign"); if(!pick) return; return run(()=> call("assign_champion",{client:CLIENT,contract_id:cid,champion:pick})); }
+      if(act==="routeup"){ const note=await askInline("Route up to "+((dmName(rec)||"the exec").split(" ")[0])+". Add a note for them? (optional)",{textarea:true,placeholder:"what you want the exec to know…",ok:"Route up"}); if(note===null) return; return run(()=> call("route_up",{client:CLIENT,contract_id:cid,contract:rec.contract,side:rec.side,guardrail_set:rec.guardrailSet,brief:rec.brief||{},lines:rec.lines||[],refs:rec.refs||{},note:note||undefined})); }
+      // Route-on actions warn first if the redline hasn't been regenerated with the exec's decisions (pendingRegen).
+      if(act==="approve"){ if(rec.pendingRegen && !(await confirmRegen(rec,"Approve"))) return; return run(()=> call("approve",{client:CLIENT,contract_id:cid,force:rec.pendingRegen||undefined})); }
+      if(act==="pullup") return run(()=> call("pull_up",{client:CLIENT,contract_id:cid}));
+      if(act==="reopen") return run(()=> call("reopen_decisions",{client:CLIENT,contract_id:cid}));
+      if(act==="counsel"){ if(rec.pendingRegen && !(await confirmRegen(rec,"Route to counsel"))) return; const note=await askInline("Note to counsel (optional)",{textarea:true,placeholder:"context for counsel…"}); if(note===null) return; return run(()=> call("route_to_counsel",{client:CLIENT,contract_id:cid,note:note||"",force:rec.pendingRegen||undefined})); }
+      if(act==="release"){ // item 4: don't route back empty. If counsel hasn't recorded calls, require a note.
+        let note="";
+        if(!rec.counselTouched){ note=await askInline("Route back to "+((dmName(rec)||"the exec").split(" ")[0])+" for review. Add a note with your recommendation (required, since you haven't recorded calls on the items above).",{textarea:true,required:true,ok:"Route back"}); if(note===null) return; }
+        return run(()=> call("counsel_release",{client:CLIENT,contract_id:cid,note:note||undefined})); }
+      if(act==="recall") return run(()=> call("recall_from_counsel",{client:CLIENT,contract_id:cid}));
+      if(act==="send"){
+        if(rec.pendingRegen && !(await confirmRegen(rec,"Send"))) return;
+        // Item 8: a direct send (counsel/exec, before a champion hand-off) records who approved it, for the register.
+        let approvedBy;
+        if(rec.stage==="redline-in-review"||rec.stage==="with-counsel"){ approvedBy=await askInline("Who approved sending to the counterparty? (recorded in the register)",{placeholder:"e.g. Michael Babikian",ok:"Send to counterparty"}); if(approvedBy===null) return; }
+        return run(()=> call("send_to_counterparty",{client:CLIENT,contract_id:cid,approved_by:approvedBy||undefined,force:rec.pendingRegen||undefined})); }
+      if(act==="sigs"){ const who=await askInline("Who approved the final for signature? (recorded in the register)",{placeholder:"e.g. Michael Babikian",ok:"Mark signatures in process"}); if(who===null) return; return run(()=> call("mark_signatures_in_process",{client:CLIENT,contract_id:cid,approved_by:who||undefined})); }
+      if(act==="resp-acc") return run(()=> call("log_counterparty_response",{client:CLIENT,contract_id:cid,kind:"accepted",doc_ref:respDoc||undefined,comments:($("respComments")&&$("respComments").value)||undefined}));
+      if(act==="resp-ctr"){ const c=($("respComments")&&$("respComments").value||"").trim(); if(!c && !respDoc){ err("For a counter, attach their document or add comments."); return; } return run(()=> call("log_counterparty_response",{client:CLIENT,contract_id:cid,kind:"countered",doc_ref:respDoc||undefined,comments:c||undefined})); }
+      if(act==="executed"){ if(!finalDoc){ err("Attach the final executed version first."); return; } const who=await askInline("Who approved this for signature? (optional; recorded in the register)",{placeholder:"e.g. Michael Babikian",ok:"Mark executed"}); if(who===null) return; return run(()=> call("mark_executed",{client:CLIENT,contract_id:cid,final_ref:finalDoc,approved_by:who||undefined})); }
+      if(act==="signoff"){ const note=await askInline("Send to "+((dmName(rec)||"the exec").split(" ")[0])+" for sign-off. Note? (optional)",{textarea:true,placeholder:"context for the exec…",ok:"Send for sign-off"}); if(note===null) return; return run(()=> call("request_signoff",{client:CLIENT,contract_id:cid,note:note||""})); }
+      if(act==="dead"){ const r=await askInline("Mark dead / lost - reason (optional)",{placeholder:"why it died",ok:"Mark dead"}); if(r===null) return; return run(()=> call("mark_dead",{client:CLIENT,contract_id:cid,reason:r||""})); }
+      };
+      if(!GUARD.has(act)) return go();
+      _busy=true; const _t=btn.textContent, _w=btn.offsetWidth;
+      btn.disabled=true; if(btn.classList.contains("primary")){ btn.style.minWidth=_w+"px"; btn.textContent="Working…"; }
+      try{ await go(); } finally{ _busy=false; if(btn.isConnected){ btn.disabled=false; btn.textContent=_t; btn.style.minWidth=""; } }
+    };
+  });
+}
+boot();
+</script>
+</body>
+</html>
