@@ -452,6 +452,77 @@ def _ppr_marked_inserted(ppr, cid, author, date):
         return ppr.replace("<w:rPr>", "<w:rPr>" + ins, 1)
     return ppr.replace("</w:pPr>", "<w:rPr>%s</w:rPr></w:pPr>" % ins)
 
+_RPR_FLAGS = {"bold": "w:b", "italic": "w:i", "underline": "w:u"}
+
+def _rpr_with(base_rpr, flags):
+    """base_rpr with the named character properties forced on or off.
+
+    A piece that names no flags keeps the anchor's run properties EXACTLY, which is what every
+    inserted paragraph did before and what most inserts still want. A piece that names one gets
+    the anchor's properties with that one property set, so a bold heading inside an otherwise
+    roman insert does not also have to restate the font, size and style of its neighbours.
+
+    The flags are inserted after any leading rStyle and rFonts, because a w:rPr has a defined
+    child order and those two come first.
+    """
+    m = re.search(r"<w:rPr>(.*?)</w:rPr>", base_rpr or "", re.S)
+    inner = m.group(1) if m else ""
+    for tag in _RPR_FLAGS.values():
+        inner = re.sub(r"<%s\b[^>]*/>" % tag, "", inner)
+        inner = re.sub(r"<%sCs\b[^>]*/>" % tag, "", inner)
+    lead = ""
+    lm = re.match(r"\s*((?:<w:rStyle\b[^>]*/>|<w:rFonts\b[^>]*/>)*)", inner)
+    if lm:
+        lead = lm.group(1); inner = inner[lm.end():]
+    add = ""
+    if flags.get("bold"):      add += "<w:b/>"
+    if flags.get("italic"):    add += "<w:i/>"
+    if flags.get("underline"): add += '<w:u w:val="single"/>'
+    body = lead + add + inner
+    return ("<w:rPr>%s</w:rPr>" % body) if body else ""
+
+def _pieces_for_insert(new, base_rpr, smarten):
+    """Normalize an insert's `new` into [(text, rpr)].
+
+    WHY THIS EXISTS. An inserted paragraph used to be emitted as ONE run carrying ONE set of
+    properties, copied from the first run of the anchor. So a new section whose heading should be
+    bold and whose body should not could not be rendered at all: you chose between a bold heading
+    with a bold body, or a correct body with a heading that is not bold. On the augLab GPSIQ
+    agreement we took the second, and the redline went out with two new section headings in roman.
+
+    An earlier suggestion was to copy the run properties of the run NEAREST the located text.
+    That would not have helped: the output was one run either way, so it would have changed which
+    single formatting was wrong rather than allowing two. Correcting that was the point of the
+    2026-11-23 follow-up.
+
+    A plain string still behaves exactly as it did. A list lets the spec say where the runs are:
+
+        "new": [{"text": "Section 7.6  Indemnity.", "bold": true},
+                {"text": "  Each party shall indemnify the other."}]
+    """
+    if not isinstance(new, (list, tuple)):
+        t = _smarten(new or "") if smarten else (new or "")
+        return [(t, base_rpr)]
+    out = []
+    for piece in new:
+        if isinstance(piece, str):
+            t, flags = piece, {}
+        else:
+            t = piece.get("text", "")
+            flags = piece
+        if not str(t):
+            continue
+        t = _smarten(t) if smarten else t
+        if "rpr" in (flags if isinstance(flags, dict) else {}):
+            raw = str(flags["rpr"])
+            rpr = raw if raw.lstrip().startswith("<w:rPr") else "<w:rPr>%s</w:rPr>" % raw
+        elif any(k in flags for k in _RPR_FLAGS):
+            rpr = _rpr_with(base_rpr, flags)
+        else:
+            rpr = base_rpr
+        out.append((t, rpr))
+    return out or [("", base_rpr)]
+
 def _new_paragraph(after_para, after_runs, text, comment, author, date, ids, com):
     """A whole new paragraph, inserted after `after_para` and copying its numbering and style so a new clause
     takes its own number in the list rather than being tacked onto the end of the clause above it."""
@@ -462,7 +533,10 @@ def _new_paragraph(after_para, after_runs, text, comment, author, date, ids, com
     if comment and str(comment.get("text", "")).strip():
         cmt_id = com(comment.get("author") or author, comment.get("text"))
         pieces.append('<w:commentRangeStart w:id="%d"/>' % cmt_id)
-    pieces.append(_ins_run(rpr, text, ids(), author, date))
+    # ONE RUN PER PIECE. A bare string is a single piece and comes out exactly as before.
+    for ptext, prpr in (text if isinstance(text, list) and text and isinstance(text[0], tuple)
+                        else [(text, rpr)]):
+        pieces.append(_ins_run(prpr, ptext, ids(), author, date))
     if cmt_id is not None:
         pieces.append('<w:commentRangeEnd w:id="%d"/><w:r><w:rPr><w:rStyle w:val="CommentReference"/></w:rPr><w:commentReference w:id="%d"/></w:r>' % (cmt_id, cmt_id))
     return "<w:p>" + ppr + "".join(pieces) + "</w:p>"
@@ -507,13 +581,111 @@ def _label_would_be_lost(old_text, new_text):
             'followed by a tab, and your replacement does not. Applying it would mark the label as '
             'deleted and renumber nothing. Start the replacement with "%s\\t" to keep it.' % (label, label))
 
-def apply_changes(document_xml, changes, author, date, smarten=False):
-    id_ctr = [1]; com_ctr = [1]; comments = []
+def _collides_with_later_edit(document_xml, changes):
+    """The ordering trap: an insert_after anchor that a LATER change also rewrites.
+
+    Changes are applied one after another against a document that is MUTATING, so an insert whose
+    anchor paragraph is itself the target of a later "para" replacement is decided by emission
+    order rather than by intent. Depending on which runs first, the insert either fails as TEXT
+    NOT FOUND, because the anchor text no longer reads the way the spec spelled it, or it lands
+    against the already-rewritten paragraph and ends up in the wrong place.
+
+    THE REASON THIS IS WORTH REFUSING RATHER THAN WARNING. Both outcomes produce a file that
+    ACCEPTS to the correct final text. Accept all changes in Word and the document is right, so
+    the usual check passes. What is wrong is the redline itself: the reader is shown the insertion
+    attached to the wrong clause, which on a negotiated document is the thing the other side
+    actually reads. A defect you can only catch by eye, in a document whose whole purpose is to
+    be read by eye, is one to stop at the door.
+
+    Detection is exact rather than textual: both locates are resolved against the ORIGINAL
+    document and compared by paragraph span, so "Section 7" and "Section 7.5 Officers" are
+    judged by which paragraph they actually hit, not by whether one string contains the other.
+
+    Reported 2026-11-23 as trap (a) of two.
+    """
+    spans = []
+    for ch in changes:
+        locate = ch.get("insert_after") or ch.get("para") or ch.get("find")
+        if not locate:
+            spans.append(None); continue
+        m, _para, _seg, _reason = _locate(document_xml, locate)
+        spans.append(m.span() if m is not None else None)
+
+    collisions = []
+    for i, ch in enumerate(changes):
+        if not ch.get("insert_after") or spans[i] is None:
+            continue
+        for j in range(i + 1, len(changes)):
+            later = changes[j]
+            if later.get("insert_after") or spans[j] is None:
+                continue          # a later INSERT on the same anchor is trap (b), handled below
+            if spans[j] == spans[i]:
+                collisions.append((i, j, ch.get("insert_after"), later.get("para") or later.get("find")))
+    return collisions
+
+def apply_changes(document_xml, changes, author, date, smarten=False, first_comment_id=1):
+    # first_comment_id starts ABOVE every comment id already in the source. See
+    # _existing_comment_ids for the collision this prevents.
+    id_ctr = [1]; com_ctr = [int(first_comment_id)]; comments = []
     applied, unmatched = [], []
     def ids(): v = id_ctr[0]; id_ctr[0] += 1; return v
     def com(a, t): cid = com_ctr[0]; com_ctr[0] += 1; comments.append((cid, a, date, t)); return cid
 
+    changes = list(changes)
+
+    # AN XML ENTITY IN A CHANGE IS ALMOST ALWAYS A SPEC BUILT FROM RAW w:t TEXT.
+    #
+    # The text inside a w:t is escaped, so a quoted phrase reads there as &quot;like this&quot;.
+    # This builder unescapes on read and escapes on write, which is right, so a `new` string that
+    # still carries the raw entity is treated as literal characters and emitted as &amp;quot;.
+    # The redline then shows the entity to the reader.
+    #
+    # A WARNING AND NOT A REFUSAL, because a document can legitimately quote an entity: a software
+    # licence discussing &amp; in a config file is a real paragraph. The cost of being wrong in
+    # each direction decides it, and a false refusal on a correct spec is worse than a line of
+    # stderr on a wrong one. Reported 2026-11-23.
+    _entity = re.compile(r"&(?:amp|quot|lt|gt|apos|#\d+);")
+    _suspect = []
     for ch in changes:
+        for piece in ([ch.get("new")] if not isinstance(ch.get("new"), (list, tuple)) else
+                      [x if isinstance(x, str) else (x or {}).get("text") for x in ch.get("new")]):
+            if isinstance(piece, str) and _entity.search(piece):
+                _suspect.append(_entity.search(piece).group(0))
+    if _suspect:
+        sys.stderr.write(
+            "WARNING: %d change(s) contain an XML entity (%s). If this spec was built by reading "
+            "the source's w:t text, unescape it first: the entity will be emitted literally, so "
+            "the redline will show &amp;quot; to the reader. Ignore this if the document really "
+            "does quote an entity.\n" % (len(_suspect), ", ".join(sorted(set(_suspect))[:4])))
+
+    # TRAP (a): refuse an insert whose anchor a later change rewrites. See
+    # _collides_with_later_edit for why this is a refusal rather than a warning.
+    refused = set()
+    for i, j, ins_locate, edit_locate in _collides_with_later_edit(document_xml, changes):
+        refused.add(i); refused.add(j)
+        unmatched.append((ins_locate, (
+            "ORDERING COLLISION: this insert_after anchors on the same paragraph that a later "
+            "change rewrites (\"%s\"). Changes are applied in order against a document that is "
+            "already being altered, so this insert would either fail to find its anchor or land "
+            "against the rewritten text. BOTH changes were refused and nothing was applied for "
+            "either. Split them into two runs of the builder, rewriting the paragraph first and "
+            "inserting against the new wording, or anchor the insert on a different paragraph."
+            % str(edit_locate)[:120])))
+
+    # TRAP (b): several inserts sharing one anchor came out in REVERSE spec order, because each
+    # one located the same paragraph and inserted at its end, in front of the block put there by
+    # the one before it. They are emitted together now, as one block, in the order written.
+    insert_groups = {}
+    for i, ch in enumerate(changes):
+        if i in refused or not ch.get("insert_after"):
+            continue
+        insert_groups.setdefault(ch.get("insert_after"), []).append(i)
+    group_leader = {v[0]: v for v in insert_groups.values() if len(v) > 1}
+    group_member = {i for v in insert_groups.values() if len(v) > 1 for i in v[1:]}
+
+    for ch_index, ch in enumerate(changes):
+        if ch_index in refused or ch_index in group_member:
+            continue
         insert_mode = bool(ch.get("insert_after"))
         locate = ch.get("insert_after") or ch.get("para") or ch.get("find")
         if not locate:
@@ -526,11 +698,17 @@ def apply_changes(document_xml, changes, author, date, smarten=False):
             if not runs:
                 unmatched.append((locate, reason or "NO TEXT RUNS: cannot copy this paragraph's formatting."))
                 continue
-            text = _smarten(ch.get("new", "")) if smarten else ch.get("new", "")
-            block = _new_paragraph(para, runs, text, ch.get("comment"),
-                                   ch.get("author") or author, date, ids, com)
+            # One block per change, concatenated IN SPEC ORDER, inserted once. For a single
+            # insert this is exactly what it was before.
+            base_rpr = (runs[0].group(2) or "") if runs else ""
+            block = ""
+            for k in group_leader.get(ch_index, [ch_index]):
+                c = changes[k]
+                text = _pieces_for_insert(c.get("new", ""), base_rpr, smarten)
+                block += _new_paragraph(para, runs, text, c.get("comment"),
+                                        c.get("author") or author, date, ids, com)
+                applied.append(c.get("insert_after"))
             document_xml = document_xml[:m.end()] + block + document_xml[m.end():]
-            applied.append(locate)
             continue
 
         old_text = _text_of(runs)
@@ -567,6 +745,23 @@ def apply_changes(document_xml, changes, author, date, smarten=False):
     return document_xml, applied, unmatched, comments
 
 # ---- comments merge + packaging (preserve every other part byte-for-byte) --------------------------------
+def _existing_comment_ids(existing_xml):
+    """Every w:id already used by a comment in the SOURCE document.
+
+    WHY THIS EXISTS. apply_changes numbered its comments from 1, and the version-label bubble took
+    `max(this run's ids) + 1`, which is also 1 when the run made no comments of its own. Both
+    counted only the comments THIS BUILD created and never looked at the ones already in the file.
+    On a source carrying comments 0 to 10, the label was therefore written as w:id="1", colliding
+    with the client's own comment 1: two <w:comment w:id="1"> in comments.xml and two
+    commentRangeStart w:id="1" in document.xml. Word may call that corrupt, or may attach the
+    label to the wrong comment, which is worse because it looks fine.
+
+    Reported 2026-12-08 against the Riverside LOI, whose source carried 11 comments.
+    """
+    if not existing_xml:
+        return set()
+    return {int(n) for n in re.findall(r'<w:comment\b[^>]*\bw:id="(\d+)"', existing_xml)}
+
 def _merge_comments(existing_xml, comments):
     """Return (comments_xml, landed). `landed` is False when the comments could NOT be merged.
 
@@ -643,9 +838,19 @@ def build(source_path, changes, author, out_path, version_label=None, smart_quot
         raise SystemExit("Not a Word .docx (no word/document.xml): " + source_path)
     doc = zin.read("word/document.xml").decode("utf-8")
     smarten = _want_smarten(smart_quotes, doc)
-    doc2, applied, unmatched, comments = apply_changes(doc, changes, author, date, smarten=smarten)
+
+    # READ THE SOURCE'S COMMENTS BEFORE NUMBERING ANYTHING. Every comment id this build hands out,
+    # for change comments and for the version-label bubble alike, has to clear the ids already in
+    # the file. See _existing_comment_ids.
+    existing_comments = zin.read("word/comments.xml").decode("utf-8") if "word/comments.xml" in names else None
+    existing_ids = _existing_comment_ids(existing_comments)
+    first_free = (max(existing_ids) + 1) if existing_ids else 1
+
+    doc2, applied, unmatched, comments = apply_changes(
+        doc, changes, author, date, smarten=smarten, first_comment_id=first_free)
+    vcid = None
     if version_label and str(version_label).strip():
-        vcid = max([c[0] for c in comments], default=0) + 1
+        vcid = max(existing_ids | {c[0] for c in comments}, default=0) + 1
         doc2 = _inject_version_bubble(doc2, vcid)
         comments.append((vcid, author, date, str(version_label).strip()))
     ct = zin.read("[Content_Types].xml").decode("utf-8") if "[Content_Types].xml" in names else None
@@ -653,8 +858,7 @@ def build(source_path, changes, author, out_path, version_label=None, smart_quot
     rels = zin.read(rels_name).decode("utf-8") if rels_name in names else '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>'
     comments_xml = None
     if comments:
-        existing = zin.read("word/comments.xml").decode("utf-8") if "word/comments.xml" in names else None
-        comments_xml, landed = _merge_comments(existing, comments)
+        comments_xml, landed = _merge_comments(existing_comments, comments)
         if landed:
             ct, rels = _ensure_comment_wiring(ct, rels)
         else:
@@ -663,9 +867,17 @@ def build(source_path, changes, author, out_path, version_label=None, smart_quot
             # references and ship a redline with no bubble: a missing bubble is a cosmetic loss,
             # a dangling reference is a file the client cannot open. Say so loudly, because the
             # whole failure this guards against was silent.
-            doc2 = re.sub(r'<w:commentRangeStart\b[^>]*/>', '', doc2)
-            doc2 = re.sub(r'<w:commentRangeEnd\b[^>]*/>', '', doc2)
-            doc2 = re.sub(r'<w:r>(?:(?!</w:r>).)*?<w:commentReference\b[^>]*/>.*?</w:r>', '', doc2, flags=re.S)
+            # SCOPED TO THE IDS THIS BUILD CREATED. The first version of this swept every
+            # commentRangeStart, commentRangeEnd and commentReference out of the document, which
+            # on a source carrying the client's own comments silently deleted all of their
+            # anchors. Dropping our bubble is a cosmetic loss; deleting eleven of the client's
+            # comments to avoid it is not a trade anyone would make on purpose.
+            for cid in [c[0] for c in comments]:
+                doc2 = re.sub(r'<w:commentRangeStart\b[^>]*\bw:id="%d"[^>]*/>' % cid, '', doc2)
+                doc2 = re.sub(r'<w:commentRangeEnd\b[^>]*\bw:id="%d"[^>]*/>' % cid, '', doc2)
+                doc2 = re.sub(
+                    r'<w:r>(?:(?!</w:r>).)*?<w:commentReference\b[^>]*\bw:id="%d"[^>]*/>.*?</w:r>' % cid,
+                    '', doc2, flags=re.S)
             comments_xml = None
             sys.stderr.write(
                 "WARNING: the comments part of this source could not be merged, so the version "
@@ -674,10 +886,32 @@ def build(source_path, changes, author, out_path, version_label=None, smart_quot
     with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as zout:
         for item in zin.infolist():
             n = item.filename
+
+            # NO DIRECTORY ENTRIES. A .docx is a flat package; an OPC consumer reads parts by name
+            # and never needs a folder entry. Word tolerates them, but validate.py flags them as
+            # breaking cloud co-edit, so until now every redline needed a manual `zip -dq '*/'`
+            # before it could go out. Dropping them here fixes it at the source.
+            if item.is_dir() or n.endswith("/"):
+                continue
+
             if n == "word/document.xml": zout.writestr(item, doc2); continue
             if n == "[Content_Types].xml" and ct is not None: zout.writestr(item, ct); continue
             if n == rels_name: zout.writestr(item, rels); continue
-            if n == "word/comments.xml": continue
+
+            # THE SOURCE'S COMMENTS SURVIVE A BUILD THAT ADDS NONE OF ITS OWN.
+            #
+            # This line used to be an unconditional `continue`, which is correct only when a
+            # replacement part gets written below. When the build created no comments at all
+            # (no --version-label and no change comments), comments_xml stayed None, nothing was
+            # written, and word/comments.xml simply vanished from the package while document.xml
+            # kept all eleven of the client's commentReference markers and commentsExtended,
+            # commentsIds and commentsExtensible were still there pointing at nothing.
+            #
+            # So the quiet path, the one with no label and no flags, was the one that threw the
+            # client's comments away. Reported 2026-12-08 against the Riverside LOI.
+            if n == "word/comments.xml" and comments_xml is not None:
+                continue
+
             zout.writestr(item, zin.read(n))  # every other part BYTE-FOR-BYTE
         if comments_xml is not None:
             zout.writestr("word/comments.xml", comments_xml)

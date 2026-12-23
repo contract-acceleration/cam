@@ -11,5 +11,5 @@ Connect and sign in with your work email. To update: open CAM on the Plugins pag
 - CAM License Agreement and terms: https://contract-acceleration.com
 - Questions: info@contract-acceleration.com
 
-Current version: 1.4.6. Copyright ADVOS Pro LLC. All rights reserved. The files here are provided only for
+Current version: 1.4.7. Copyright ADVOS Pro LLC. All rights reserved. The files here are provided only for
 use with a CAM license and may not be copied or modified.

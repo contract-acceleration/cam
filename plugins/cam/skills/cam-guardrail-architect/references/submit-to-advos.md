@@ -1,21 +1,17 @@
-# Stage 4 - submit the vetted Guardrails to ADVOS Pro to publish
+# Publishing the Guardrails (self-publish)
 
-The Architect **drafts**; ADVOS Pro **publishes** the definitive, hosted version (only ADVOS Pro writes to the CAM Service - this preserves versioning, keeps clients isolated, and records the vetting). So the last step is a **structured submission**, not a live write.
+When the exec and counsel have **vetted** the draft, they publish it to the CAM Service themselves with the **`publish_guardrails`** tool (Cam-License connector). There is no ADVOS Pro step.
 
-## What to assemble (structured - not free text)
-- **Client** + build slug.
-- **Submitter** name + role (counsel / exec).
-- **Contract type** and **change type**: new guardrail set · edit a term · mode-change request (In Dev ↔ Live) · other.
-- For each affected term: **current** position (Standard/Fallback/Escalate-only) → **proposed** change.
-- **Lane per contract type: In Development or Live** - the client's chosen lane for each type in this submission, and **who decided it** (name + role + date). Default new types to In Development; a move to Live is the client executives' call (see the "Choose the lane" step in the skill).
-- **Rationale**.
-- **Vetted by** (name + role) + **date** - the vetting record.
-- **Target effective date / urgency.**
-- **Attachment:** the branded draft doc.
+**Who may publish:** the client's **exec or counsel** only. Champions cannot publish. You can only ever publish **your own client's** Guardrails.
 
-## How to submit
-Offer to submit it in the browser to the **Guardrail Submission form** (separate from `cam-feedback`, which is only for coach/tool feedback):
+**What to pass to `publish_guardrails`:**
+- `client` - the client slug (omit if the key is single-client).
+- `doc_id` - the Guardrails document id, named `cam-<client>--guardrails-<type>`, e.g. `cam-nlp--guardrails-nda`, `cam-nlp--guardrails-msa`. One doc per contract type. (It must start with `cam-<client>--`; shared method content and other clients are refused.)
+- `content` - the full vetted Guardrails document (the markdown you assembled in `references/guardrail-set-format.md`).
+- `contract_type` - e.g. NDA, MSA, PSA.
+- `version` - the version stamped at vetting, e.g. `1.0`.
+- `vetted_by` - who vetted it, e.g. `Dana Okafor, General Counsel`.
 
-> Guardrail Submission form: `https://www.wrike.com/forms/AAE4B3R3EDHZ36DI/CAM-Guardrail-Submission`
+**What it does:** writes the Guardrails live and records the vetting/publish trail (who vetted, who published, version, date). Every user on that client picks it up on their **next review** - no plugin reinstall. To change the Guardrails later, publish again (same `doc_id`); the new version replaces the old and the trail updates.
 
-If the browser route isn't available, hand the submitter the clean structured summary to paste into that form. Then tell them ADVOS Pro will review and publish, and that once published, every user picks it up on their next review - no reinstall. **Don't describe a submitted draft as the in-force Guardrails until ADVOS Pro confirms it's live.**
+**Carry the lane decision.** The chosen lane per contract type (In Development vs Live) and who made the call are part of the vetted document and the vetting record; keep them in `content` and in `vetted_by`/notes so the published Guardrails reflect it.

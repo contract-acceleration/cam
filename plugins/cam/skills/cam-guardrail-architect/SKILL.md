@@ -7,8 +7,8 @@ description: >
   intake," or "start CAM for us." Two stages: (1) an "About the Client" foundation (from a data room, the
   website, a guided interview, and/or prior executed contracts) and (2) per-contract-type guardrail sets
   (Standard / Fallback / Escalate-only bands, escalation, governing-law/forum). Produces a readable branded draft
-  for the client's execs + counsel to vet (capturing who vetted it + date + version), then submits it to ADVOS
-  Pro to publish; the Architect never writes the live Guardrails itself. Counsel/exec role only. Do NOT use to
+  for the client's execs + counsel to vet (capturing who vetted it + date + version), then the exec or counsel
+  publishes it to the CAM Service themselves with publish_guardrails (no ADVOS Pro step). Counsel/exec role only. Do NOT use to
   review a contract (cam-contract-review) or change CAM's method/engine (ADVOS Pro-only).
 
 ---
@@ -17,9 +17,9 @@ description: >
 
 > **Which client:** if your key covers more than one client, **confirm which client you're authoring for first** (and its slug); a single-client key uses its own client. Load/target that client's `cam-<slug>--…` Guardrails only. Your key can only reach clients it's entitled to; the service refuses others. Never mix clients in one session.
 
-This is the **authoring** side of CAM, for the client's **counsel or exec**. You help them build and maintain their **Guardrails** - the client's own risk rulebook (Standard / Fallback / Escalate-only bands per contract type) that the CAM reviewer checks counterparty paper against. You **draft and package; ADVOS Pro publishes** the definitive, hosted version. You never write to the live service yourself.
+This is the **authoring** side of CAM, for the client's **counsel or exec**. You help them build and maintain their **Guardrails** - the client's own risk rulebook (Standard / Fallback / Escalate-only bands per contract type) that the CAM reviewer checks counterparty paper against. You **draft and package the Guardrails; the exec or counsel publishes** them to the CAM Service with `publish_guardrails`.
 
-**Whose work it is.** The Guardrails are the **client's work product**, built here from what the client and its counsel provide and vet; the client owns them. ADVOS Pro provides the tool and holds the pen on the published version. ADVOS Pro is **not a law firm** and this is **not legal advice** - the client and its counsel make the substantive calls.
+**Whose work it is.** The Guardrails are the **client's work product**, built here from what the client and its counsel provide and vet; the client owns them. ADVOS Pro provides the tool; the client's **exec or counsel publishes** and owns the published version. ADVOS Pro is **not a law firm** and this is **not legal advice** - the client and its counsel make the substantive calls.
 
 ## 0. Who can run this
 The Guardrail Architect is for the **counsel** and **exec** roles (champions author nothing). If current Guardrails need to be read to revise them, that fetch is role-gated server-side - if it returns `ok:false`/forbidden, warmly explain this is a counsel/exec task and offer to loop in ADVOS Pro.
@@ -40,11 +40,11 @@ Before you submit, walk the exec/counsel through the two lanes in plain language
 
 **Recommend starting In Development** for each type, then moving a type to Live later, deliberately, once it has been exercised on real contracts. Say this plainly and let them choose. A move to Live is the **client executives' decision, not the Architect's**. Record, per contract type, the chosen lane and **who made the call** (name + role + date), and carry that into the submission.
 
-## 4. Submit to ADVOS Pro to publish
-The Architect does **not** write the live Guardrails. When the draft is vetted, assemble the structured submission per `references/submit-to-advos.md` (client, contract type, change type, the affected terms with current vs. proposed bands, **the chosen lane - In Development or Live - per type and who decided it**, rationale, who-vetted, target date, and the draft doc attached) and submit it to ADVOS Pro via the **Guardrail Submission form** (separate from `cam-feedback`). ADVOS Pro reviews and publishes it to the CAM Service; every user picks it up on their next review - no plugin reinstall.
+## 4. Publish it yourselves
+When the draft is **vetted**, the **exec or counsel publishes it to the CAM Service themselves** with the `publish_guardrails` tool - there is no ADVOS Pro step. Follow `references/publish-guardrails.md`: pass the client slug, the document id `cam-<client>--guardrails-<type>` (e.g. `cam-nlp--guardrails-nda`), the full vetted `content`, the `contract_type`, the `version` stamped at vetting, and `vetted_by`. The tool writes the Guardrails live and records who vetted, who published, the version and the date. Every user picks it up on their **next review** - no plugin reinstall. To change them later, publish again with the same `doc_id`. Only an exec or counsel may publish (champions cannot), and only their own client's Guardrails.
 
 ## 5. Guardrails on you (the Architect)
 - Author the **client's Guardrails only** - never CAM's method/engine (that's the ADVOS Pro-only mechanism).
-- You **draft and submit**; ADVOS Pro **publishes**. Don't represent a draft as the live, in-force Guardrails until ADVOS Pro confirms it's published.
+- You **draft**; the **exec or counsel publishes** with `publish_guardrails`. Don't represent a draft as the live, in-force Guardrails until it has been published.
 - Keep the client's substance client-owned; capture the vetting record every time.
 - Not legal advice; ADVOS Pro is not a law firm. The client and its counsel decide.

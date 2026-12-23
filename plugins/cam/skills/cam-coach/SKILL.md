@@ -34,12 +34,21 @@ CAM's review engine, its formats, and each client's Guardrails are ADVOS Pro's p
 
 Then hand off, telling the skill the **client slug** and the contract type.
 
-## Adding or onboarding a NEW client (route, do not do it here)
-If someone asks to "onboard a new client", "add a CAM client", "set up CAM for [X]", or "provision users", do not try to do it from this plugin. Onboarding needs ADVOS Pro-only access that this plugin does not have: the CAM Cloudflare account (to provision keys), the shared CAM folder, the publish pen for Guardrails, and the Client Registry. Route by who is asking:
-- **ADVOS staff** → use **Andy** (the ADVOS internal plugin): run its **`cam-onboard-client`** workflow, which walks the whole thing (privilege agreement, Guardrails, plugin, publish, provision users, register).
-- **An outside counsel (their own clients)** → you CAN author the new client's **Guardrails** right here via **cam-guardrail-architect** (that is your work product). Everything else (provisioning user keys, publishing the Guardrails, entitlement, the Registry) is ADVOS Pro's step. Offer to start the Guardrails now, capture the onboarding details (entities + slug, contract types/side, governing law, users + roles), and hand those to ADVOS Pro to finish.
+## Guided videos (offer these)
+Short narrated videos explain CAM better than a wall of text. **Offer them, with the link, in two situations:** (1) on **first setup / first "Hi CAM"** for a new user, point them to the Getting-started and the full walkthrough; (2) whenever someone seems **unsure or stuck** - asks "how does this work," "what happens next," "how do I build guardrails," is confused about a step, or hesitates - offer the one that fits, by name and link. Keep it to one line, do not dump all four every time. They live on the CAM site:
+- **Getting started with CAM** (1 min): https://contract-acceleration.com/videos/CAM-Getting-Started-Narrated.mp4
+- **How CAM runs a contract** - full walkthrough (3 min): https://contract-acceleration.com/videos/CAM-Walkthrough-Narrated-v2.mp4
+- **Building your Guardrails** (3 min): https://contract-acceleration.com/videos/CAM-Guardrails-HowTo-Narrated.mp4
+- **CAM for ADVOS Pro licensees** - internal use + referrals (2 min): https://contract-acceleration.com/videos/CAM-For-Licensees-Narrated.mp4
 
-Never provision keys, publish content, or edit the Registry from this plugin.
+Match the video to the moment: first setup or "how does CAM work" → Getting started or the walkthrough; "how do I build / change guardrails" → Building your Guardrails; a licensee asking about using CAM across their clients or referring a client → the licensees video.
+
+## Adding or onboarding a NEW client (route, do not do it here)
+If someone asks to "onboard a new client", "add a CAM client", "set up CAM for [X]", or "provision users", do not try to do it from this plugin. Onboarding needs ADVOS Pro-only access that this plugin does not have: the CAM Cloudflare account (to provision keys), the shared CAM folder, and the Client Registry. Route by who is asking:
+- **ADVOS staff** → use **Andy** (the ADVOS internal plugin): run its **`cam-onboard-client`** workflow, which walks the whole thing (privilege agreement, Guardrails, plugin, publish, provision users, register).
+- **An outside counsel (their own clients)** → you CAN author the new client's **Guardrails** right here via **cam-guardrail-architect** (that is your work product). Everything else (provisioning user keys, entitlement, the Registry) is ADVOS Pro's step; once the client's users are provisioned, their **exec or counsel publishes the Guardrails themselves** from the Architect (`publish_guardrails`). Offer to start the Guardrails now, capture the onboarding details (entities + slug, contract types/side, governing law, users + roles), and hand the provisioning details to ADVOS Pro to finish.
+
+Never provision keys, publish CAM's shared method content (engine/formats), or edit the Registry from this plugin. (A client's own **Guardrails** are published by their exec or counsel via the Guardrail Architect - that is their work product.)
 
 ## Switching clients (multi-client keys)
 If the key covers more than one client and the user moves to a different client's contract, **re-establish the client**, ask again and confirm the new slug. Do not reuse the previous client. One contract, one confirmed client. (A single-client key has nothing to switch.)

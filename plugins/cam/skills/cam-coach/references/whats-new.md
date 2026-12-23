@@ -1,5 +1,9 @@
 # What's new in CAM
 
+## v1.4.7 (2026-12-23)
+- **Self-publish Guardrails.** Your exec or counsel now publishes your vetted Guardrails to the CAM Service themselves, straight from the Guardrail Architect - no ADVOS Pro step. Publish again any time to update them; everyone picks up the new version on their next review.
+- **Guided videos.** Short narrated walkthroughs (getting started, the full contract flow, building your Guardrails) are on your welcome page, and CAM points you to them when they help.
+
 ## v1.4.6 (2026-12-09)
 - **Cleaner author labels.** Where a note or redline had no name attached, the dashboard now shows the role (exec, counsel, champion) instead of an internal ID.
 

@@ -1,5 +1,9 @@
 # Changelog - CAM
 
+## 1.4.7 (2026-12-23)
+- **Self-publish Guardrails (exec/counsel).** The Guardrail Architect now ends in the client's exec or counsel publishing their vetted Guardrails to the CAM Service themselves, via the new `publish_guardrails` tool (Cam-License connector) - no ADVOS Pro step. Role-gated (exec/counsel only; champions refused) and client-scoped fail-closed (a client can only publish its own `cam-<client>--guardrails-<type>` doc; shared method content and other clients are refused). The worker records the vetting/publish trail (vetted by, published by, version, date). Publish again any time to update; users pick it up on their next review, no reinstall. (Requires the cam-service worker at content-version 1.33.0.)
+- **Guided videos.** The welcome page and the coach now surface short narrated videos (getting started, the full contract walkthrough, building your Guardrails). The licensees video is shown only to internal-tier licensees, never a standard client user. (Videos hosted on the CAM site; worker + website deploy.)
+
 ## 1.4.6 (2026-12-09)
 - **No raw key hashes in author labels (#163).** Three spots could show a user's internal key hash instead of a name when the author had no display name: the directive card's "Note from…", the Decision Sheet's note label, and the redline "latest:" author label. All three now fall back to the role word (exec / counsel / champion) when there's no real name, matching how the activity list already behaved. No worker or content change.
 

@@ -156,6 +156,84 @@ def make_break_fixture(path):
         z.writestr("word/_rels/document.xml.rels", DRELS)
         z.writestr("word/document.xml", DOC)
 
+def make_commented_fixture(path, n_comments=11):
+    """A source that ALREADY CARRIES COMMENTS, which is the case the suite had no fixture for.
+
+    Every comments test before this one started from a document with no comments part, or with an
+    empty self-closed one. Both of those exercise the branch that CREATES the part. Neither
+    exercises the branch that has to live alongside somebody else's comments, and that is where
+    both 2026-12-08 failures were:
+
+      with --version-label     the label took w:id="1", which is also the id of the client's
+                               second comment: two <w:comment w:id="1"> and two
+                               commentRangeStart w:id="1".
+      without --version-label  word/comments.xml was dropped from the package altogether while
+                               document.xml kept all eleven commentReference markers.
+
+    Modelled on the Riverside LOI (VIN 1.01.01), whose source carried comments 0 to 10 and the
+    commentsExtended, commentsIds and commentsExtensible parts that go with them. Those three are
+    included deliberately: they are what makes a dropped comments.xml a dangling reference rather
+    than a tidy absence.
+    """
+    ids = list(range(n_comments))
+    anchored = "".join(
+        '<w:commentRangeStart w:id="%d"/><w:r><w:t xml:space="preserve">Clause %d stands as drafted.</w:t></w:r>'
+        '<w:commentRangeEnd w:id="%d"/><w:r><w:rPr><w:rStyle w:val="CommentReference"/></w:rPr>'
+        '<w:commentReference w:id="%d"/></w:r>' % (i, i, i, i) for i in ids)
+    DOC = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="%s"><w:body>'
+           '<w:p><w:r><w:t xml:space="preserve">The Company shall pay the Fee within thirty days.</w:t></w:r></w:p>'
+           '<w:p>%s</w:p>'
+           '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr></w:body></w:document>') % (W, anchored)
+    COMMENTS = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:comments xmlns:w="%s">%s</w:comments>'
+                % (W, "".join(
+                    '<w:comment w:id="%d" w:author="Counterparty" w:date="2026-11-02T00:00:00Z" w:initials="CP">'
+                    '<w:p><w:r><w:t xml:space="preserve">Source comment %d.</w:t></w:r></w:p></w:comment>'
+                    % (i, i) for i in ids)))
+    CT = CT_MIN.replace("</Types>",
+        '<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/></Types>')
+    DRELS = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+             '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+             '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/>'
+             '</Relationships>')
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", CT); z.writestr("_rels/.rels", RELS)
+        z.writestr("word/_rels/document.xml.rels", DRELS)
+        z.writestr("word/document.xml", DOC)
+        z.writestr("word/comments.xml", COMMENTS)
+        # The three parts that turn a missing comments.xml into a dangling reference.
+        z.writestr("word/commentsExtended.xml", '<?xml version="1.0"?><w15:commentsEx xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"/>')
+        z.writestr("word/commentsIds.xml", '<?xml version="1.0"?><w16cid:commentsIds xmlns:w16cid="http://schemas.microsoft.com/office/word/2016/wordml/cid"/>')
+
+def comment_ids_in(xml):
+    """Every w:id on a <w:comment> element, in order, so duplicates are visible."""
+    return [int(n) for n in re.findall(r'<w:comment\b[^>]*\bw:id="(\d+)"', xml)]
+
+def referenced_ids_in(doc):
+    return {int(n) for n in re.findall(r'<w:commentReference\b[^>]*\bw:id="(\d+)"', doc)}
+
+def part_of(docx_path, part="word/document.xml"):
+    """A part's text, or "" when the build produced no file at all.
+
+    WHY THIS IS NOT A DIRECT ZipFile READ. A check that RAISES reports nothing, and every check
+    after it in the suite never runs. That is at its worst during a break test, where the whole
+    point is to watch a specific check go red: a traceback there looks like silence, and silence
+    is easy to read as "nothing to see". Returning "" instead turns a missing output into a row
+    of honest FAILs that name themselves.
+
+    Found on 2026-12-22, when the pre-fix builder was run against the new runs-in-spec fixture:
+    it exits non-zero and writes no .docx, and the suite stopped dead at check 96 of 100.
+    """
+    try:
+        return zipfile.ZipFile(docx_path).read(part).decode("utf-8")
+    except Exception:
+        return ""
+
+def names_of(docx_path):
+    try:
+        return zipfile.ZipFile(docx_path).namelist()
+    except Exception:
+        return []
+
 def para_with(doc, needle):
     """The single <w:p> element containing `needle`. A check about one paragraph must be scoped to it: several
     of these checks passed against the broken builder purely because an UNTOUCHED paragraph elsewhere in the
@@ -498,6 +576,218 @@ def main():
         "self-closed comments: the redline itself still applied":
             "<w:ins " in doc4 and "skill and" in re.sub(r"<[^>]+>", "", doc4),
         "self-closed comments: the part is no longer self-closed": "</w:comments>" in cx4,
+    })
+
+    # ---------------------------------------------------------------------------------------
+    # A SOURCE THAT ALREADY HAS COMMENTS. Reported 2026-12-08, Riverside LOI, 11 comments.
+    # Two builds of the same document, because the two failures were on opposite paths: the
+    # label path collided on an id, the no-label path dropped the part entirely.
+    # ---------------------------------------------------------------------------------------
+    src5 = os.path.join(tmp, "commented.docx")
+    make_commented_fixture(src5, n_comments=11)
+    spec5 = os.path.join(tmp, "spec5.json")
+    json.dump({"source": src5, "author": "ADVOS",
+               "changes": [{"para": "The Company shall pay the Fee within thirty days.",
+                            "new": "The Company shall pay the Fee within forty-five days."}]},
+              open(spec5, "w"))
+
+    # --- no --version-label: the quiet path, the one that threw the comments away -------------
+    out5a = os.path.join(tmp, "out5a.docx")
+    rc5a, log5a = run_builder([spec5, src5, out5a, os.path.join(tmp, "out5a.html")])
+    names5a = names_of(out5a)
+    has_part_a = "word/comments.xml" in names5a
+    cx5a = part_of(out5a, "word/comments.xml")
+    doc5a = part_of(out5a)
+
+    # --- with --version-label: the path that collided on w:id="1" -----------------------------
+    out5b = os.path.join(tmp, "out5b.docx")
+    rc5b, log5b = run_builder([spec5, src5, out5b, os.path.join(tmp, "out5b.html"),
+                               "--version-label", "VIN 1.01.01"])
+    cx5b = part_of(out5b, "word/comments.xml")
+    doc5b = part_of(out5b)
+    ids5b = comment_ids_in(cx5b)
+
+    checks.update({
+        # Without a label. The whole failure is that the part disappears, so this is the check
+        # that would have caught it, and it is deliberately the first one.
+        "source comments: the part survives a build that adds none": has_part_a,
+        "source comments: all 11 are still there": comment_ids_in(cx5a) == list(range(11)),
+        "source comments: no reference is left dangling":
+            has_part_a and referenced_ids_in(doc5a) <= set(comment_ids_in(cx5a)),
+        "source comments: the redline itself still applied":
+            "<w:ins " in doc5a and "forty-five" in re.sub(r"<[^>]+>", "", doc5a),
+
+        # With a label. The collision was two comments numbered 1, which a duplicate check sees
+        # and a membership check does not: ids5b must have no repeats at all.
+        "version label: no duplicate comment id": len(ids5b) == len(set(ids5b)),
+        "version label: the client's 11 comments are untouched": set(range(11)) <= set(ids5b),
+        "version label: the label took the next free id, not a used one": 11 in ids5b,
+        "version label: exactly one range start per id":
+            all(doc5b.count('<w:commentRangeStart w:id="%d"/>' % i) == 1 for i in set(ids5b)),
+        "version label: every reference points at a real comment":
+            referenced_ids_in(doc5b) <= set(ids5b),
+    })
+
+    # ---------------------------------------------------------------------------------------
+    # NO ZIP DIRECTORY ENTRIES. validate.py flags them as breaking cloud co-edit, so every
+    # redline needed a manual `zip -dq '*/'` before it could go out.
+    # ---------------------------------------------------------------------------------------
+    src6 = os.path.join(tmp, "withdirs.docx")
+    with zipfile.ZipFile(src6, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("word/", b"")          # an explicit directory entry, as some zippers write
+        z.writestr("_rels/", b"")
+        z.writestr("[Content_Types].xml", CT_MIN); z.writestr("_rels/.rels", RELS)
+        z.writestr("word/document.xml",
+                   ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="%s"><w:body>'
+                    '<w:p><w:r><w:t xml:space="preserve">The Fee is due on demand.</w:t></w:r></w:p>'
+                    '</w:body></w:document>') % W)
+    spec6 = os.path.join(tmp, "spec6.json")
+    json.dump({"source": src6, "author": "ADVOS",
+               "changes": [{"para": "The Fee is due on demand.",
+                            "new": "The Fee is due within ten days."}]}, open(spec6, "w"))
+    out6 = os.path.join(tmp, "out6.docx")
+    run_builder([spec6, src6, out6, os.path.join(tmp, "out6.html")])
+    names6 = names_of(out6)
+
+    checks.update({
+        "zip: the source's directory entries are gone":
+            not [n for n in names6 if n.endswith("/")],
+        "zip: the real parts all survived":
+            "word/document.xml" in names6 and "[Content_Types].xml" in names6 and "_rels/.rels" in names6,
+    })
+
+    # ---------------------------------------------------------------------------------------
+    # THE TWO ORDERING TRAPS. Reported 2026-11-23. Both produce a redline that ACCEPTS to the
+    # correct text while READING wrong, which is why neither shows up in a before/after check.
+    # ---------------------------------------------------------------------------------------
+    src7 = os.path.join(tmp, "order.docx")
+    with zipfile.ZipFile(src7, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", CT_MIN); z.writestr("_rels/.rels", RELS)
+        z.writestr("word/document.xml",
+                   ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="%s"><w:body>'
+                    '<w:p><w:r><w:t xml:space="preserve">Section 7.5 Officers and Managers.</w:t></w:r></w:p>'
+                    '<w:p><w:r><w:t xml:space="preserve">Section 8 Indemnity.</w:t></w:r></w:p>'
+                    '</w:body></w:document>') % W)
+
+    # --- trap (b): three inserts on one anchor must come out in the order written -------------
+    spec7 = os.path.join(tmp, "spec7.json")
+    json.dump({"source": src7, "author": "ADVOS", "changes": [
+        {"insert_after": "Section 7.5 Officers and Managers.", "new": "FIRST inserted paragraph."},
+        {"insert_after": "Section 7.5 Officers and Managers.", "new": "SECOND inserted paragraph."},
+        {"insert_after": "Section 7.5 Officers and Managers.", "new": "THIRD inserted paragraph."}]},
+        open(spec7, "w"))
+    out7 = os.path.join(tmp, "out7.docx")
+    rc7, log7 = run_builder([spec7, src7, out7, os.path.join(tmp, "out7.html")])
+    doc7 = part_of(out7)
+    flat7 = re.sub(r"<[^>]+>", "", doc7)
+    pos7 = [flat7.find(x) for x in ("FIRST inserted", "SECOND inserted", "THIRD inserted")]
+
+    # --- trap (a): an insert anchored on a paragraph a later change rewrites ------------------
+    spec8 = os.path.join(tmp, "spec8.json")
+    # NOTE THE TWO LOCATES. "Section 7.5" and "and Managers." are different substrings of the
+    # SAME paragraph, and neither contains the other. A detector built on string containment
+    # would not see this collision at all; the span-based one resolves both against the original
+    # document and finds they hit the same <w:p>. That is the point of the test.
+    json.dump({"source": src7, "author": "ADVOS", "changes": [
+        {"insert_after": "Section 7.5", "new": "A new subsection."},
+        {"para": "and Managers.", "new": "Section 7.5 Officers, Managers and Agents."}]},
+        open(spec8, "w"))
+    out8 = os.path.join(tmp, "out8.docx")
+    rc8, log8 = run_builder([spec8, src7, out8, os.path.join(tmp, "out8.html")])
+    doc8 = part_of(out8)
+    flat8 = re.sub(r"<[^>]+>", "", doc8)
+
+    checks.update({
+        "insert order: all three landed": all(x >= 0 for x in pos7),
+        "insert order: they are in the order the spec wrote them, not reversed":
+            all(x >= 0 for x in pos7) and pos7 == sorted(pos7),
+
+        "ordering collision: it is refused, not silently applied":
+            "ORDERING COLLISION" in log8,
+        "ordering collision: the refusal names the later change that caused it":
+            "and Managers." in log8,
+        "ordering collision: it is caught though neither locate contains the other":
+            "ORDERING COLLISION" in log8
+            and "Section 7.5" not in "and Managers." and "and Managers." not in "Section 7.5",
+        "ordering collision: NEITHER change was applied":
+            "A new subsection." not in flat8 and "Managers and Agents" not in flat8,
+        "ordering collision: the rest of the document is untouched":
+            "Section 8 Indemnity." in flat8,
+    })
+
+    # ---------------------------------------------------------------------------------------
+    # AN INSERTED PARAGRAPH CAN NOW HOLD MORE THAN ONE RUN. The real-world case is a new section
+    # with a BOLD heading and a ROMAN body, which a single-run insert cannot render at all.
+    # The anchor here is bold, so the old behaviour made the whole insertion bold.
+    # ---------------------------------------------------------------------------------------
+    src9 = os.path.join(tmp, "runs.docx")
+    with zipfile.ZipFile(src9, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", CT_MIN); z.writestr("_rels/.rels", RELS)
+        z.writestr("word/document.xml",
+                   ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="%s"><w:body>'
+                    '<w:p><w:r><w:rPr><w:rStyle w:val="Strong"/><w:b/><w:sz w:val="24"/></w:rPr>'
+                    '<w:t xml:space="preserve">Section 7.5 Officers.</w:t></w:r></w:p>'
+                    '</w:body></w:document>') % W)
+    spec9 = os.path.join(tmp, "spec9.json")
+    json.dump({"source": src9, "author": "ADVOS", "changes": [
+        {"insert_after": "Section 7.5 Officers.",
+         "new": [{"text": "Section 7.6 Indemnity.", "bold": True},
+                 {"text": "  Each party shall indemnify the other.", "bold": False}]}]},
+        open(spec9, "w"))
+    out9 = os.path.join(tmp, "out9.docx")
+    rc9, log9 = run_builder([spec9, src9, out9, os.path.join(tmp, "out9.html")])
+    doc9 = part_of(out9)
+    ins9 = re.findall(r"<w:ins\b.*?</w:ins>", doc9, re.S)
+    heading_run = [r for r in ins9 if "Section 7.6 Indemnity." in r]
+    body_run = [r for r in ins9 if "shall indemnify the other." in r]
+
+    # A STRING STILL BEHAVES EXACTLY AS IT DID. This is the check that stops the new path from
+    # quietly changing every existing spec in the firm.
+    spec10 = os.path.join(tmp, "spec10.json")
+    json.dump({"source": src9, "author": "ADVOS", "changes": [
+        {"insert_after": "Section 7.5 Officers.", "new": "Section 7.6 Indemnity applies."}]},
+        open(spec10, "w"))
+    out10 = os.path.join(tmp, "out10.docx")
+    run_builder([spec10, src9, out10, os.path.join(tmp, "out10.html")])
+    doc10 = part_of(out10)
+    ins10 = [r for r in re.findall(r"<w:ins\b.*?</w:ins>", doc10, re.S) if "Indemnity applies." in r]
+
+    checks.update({
+        "insert runs: both pieces landed": bool(heading_run) and bool(body_run),
+        "insert runs: the heading is bold": bool(heading_run) and "<w:b/>" in heading_run[0],
+        "insert runs: the body is NOT bold": bool(body_run) and "<w:b/>" not in body_run[0],
+        "insert runs: the anchor's other formatting is inherited by both":
+            bool(heading_run) and bool(body_run)
+            and 'w:val="Strong"' in heading_run[0] and 'w:val="Strong"' in body_run[0]
+            and '<w:sz w:val="24"/>' in body_run[0],
+        "insert runs: a plain string still inherits the anchor exactly":
+            bool(ins10) and "<w:b/>" in ins10[0] and 'w:val="Strong"' in ins10[0],
+    })
+
+    # ---------------------------------------------------------------------------------------
+    # AN XML ENTITY IN A CHANGE gets a warning, not a refusal. A document can legitimately quote
+    # one, so both directions are tested: the warning fires, and the build still completes.
+    # ---------------------------------------------------------------------------------------
+    spec11 = os.path.join(tmp, "spec11.json")
+    json.dump({"source": src7, "author": "ADVOS", "changes": [
+        {"para": "Section 8 Indemnity.", "new": "Section 8 &quot;Indemnity&quot; applies."}]},
+        open(spec11, "w"))
+    out11 = os.path.join(tmp, "out11.docx")
+    rc11, log11 = run_builder([spec11, src7, out11, os.path.join(tmp, "out11.html")])
+    doc11 = part_of(out11)
+
+    spec12 = os.path.join(tmp, "spec12.json")
+    json.dump({"source": src7, "author": "ADVOS", "changes": [
+        {"para": "Section 8 Indemnity.", "new": "Section 8 Indemnity and contribution."}]},
+        open(spec12, "w"))
+    out12 = os.path.join(tmp, "out12.docx")
+    rc12, log12 = run_builder([spec12, src7, out12, os.path.join(tmp, "out12.html")])
+
+    checks.update({
+        "xml entity: the spec gets a warning": "XML entity" in log11,
+        "xml entity: it is a warning, so the build still completes":
+            rc11 == 0 and "Indemnity" in re.sub(r"<[^>]+>", "", doc11),
+        "xml entity: a clean spec gets NO such warning": "XML entity" not in log12,
     })
 
     ok = all(checks.values()); npass = sum(1 for v in checks.values() if v)
